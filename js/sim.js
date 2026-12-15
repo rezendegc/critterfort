@@ -1,7 +1,7 @@
 // Simulation engine. No DOM: runs in the page and in the headless balance runner.
 // auth = true on the host (and in solo / balance runs): spawns, damage, kills, money.
 // auth = false on clients: enemies just move and towers fire cosmetic shots; host snapshots correct them.
-import * as D from './data.js';
+import * as D from './data.js?v=202612150040';
 
 export function mulberry32(a) {
   return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -270,7 +270,7 @@ export class Game {
       if (t.S.future) { t.fsT = (t.fsT ?? t.S.future) - dt; if (t.fsT <= 0) { const hit = this.inRange(t).sort((a, b) => b.hp - a.hp); if (hit.length) { t.fsT = t.S.future; this.hit(hit[0], t, t.S.dmg * 6); this.addFx('boom', hit[0].x, hit[0].y, 1, '#f85888'); } } }
       if (t.cd > 0) continue;
       const tg = this.targets(t); if (!tg.length) continue;
-      t.cd = 1 / t.S.rate; t.face = Math.sign(tg[0].x - t.x) || t.face || 1; t.shot = .15;
+      t.cd = Math.max(t.cd, -dt) + 1 / t.S.rate; /* keep the leftover so fast attackers hit their real rate */ t.face = Math.sign(tg[0].x - t.x) || t.face || 1; t.shot = .15;
       this.attack(t, tg);
     }
     // projectiles

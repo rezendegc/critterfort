@@ -3,7 +3,7 @@
 //   se      - picks the species that hits upcoming waves super-effectively (a team that coordinates types)
 //   neutral - only ever buys species that hit upcoming waves at 1x or worse (a team ignoring types)
 //   random  - random unlocked species
-import * as D from './data.js';
+import * as D from './data.js?v=202612150040';
 
 const samplesCache = new Map();
 function pathSamples(map) {

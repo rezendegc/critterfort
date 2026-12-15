@@ -1,9 +1,9 @@
 // Critterfort: co-op creature tower defense. UI, rendering, and host/client glue.
-import * as D from './data.js';
-import { Game, mulberry32, atkType } from './sim.js';
-import { Net, workerTimer } from './net.js';
-import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js';
-import { sfx, setMute, isMuted } from './sound.js';
+import * as D from './data.js?v=202612150040';
+import { Game, mulberry32, atkType } from './sim.js?v=202612150040';
+import { Net, workerTimer } from './net.js?v=202612150040';
+import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612150040';
+import { sfx, setMute, isMuted } from './sound.js?v=202612150040';
 
 const $ = s => document.querySelector(s);
 const TS = 40, STEP = 1 / 60;

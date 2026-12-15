@@ -1,8 +1,8 @@
 // Headless balance runner: plays whole campaigns with bots, many seeds, and reports
 // win rates, lives lost, per-wave leaks and close calls, plus the HP-vs-income budget curve.
-import * as D from './data.js';
-import { Game, mulberry32 } from './sim.js';
-import { botTick } from './bot.js';
+import * as D from './data.js?v=202612150040';
+import { Game, mulberry32 } from './sim.js?v=202612150040';
+import { botTick } from './bot.js?v=202612150040';
 
 export function runLevel(li, strat, n, seed, startBoxes, startRare) {
   const rng = mulberry32(seed);

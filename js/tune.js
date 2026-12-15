@@ -1,8 +1,8 @@
 // Grid-search helper used while balancing (run from the browser console on balance.html):
 //   const T = await import('./js/tune.js'); T.tune(3, [150, 190], [10, 13])
 // Each strategy carries its own creatures between levels, like a real team would.
-import * as D from './data.js';
-import { runLevel } from './balance.js';
+import * as D from './data.js?v=202612150040';
+import { runLevel } from './balance.js?v=202612150040';
 
 export const bossOf = li => D.LEVELS[li].waves.at(-1)[0].k;
 const boxCache = {};
