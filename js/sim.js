@@ -1,0 +1,450 @@
+// Simulation engine. No DOM: runs in the page and in the headless balance runner.
+// auth = true on the host (and in solo / balance runs): spawns, damage, kills, money.
+// auth = false on clients: enemies just move and towers fire cosmetic shots; host snapshots correct them.
+import * as D from './data.js';
+
+export function mulberry32(a) {
+  return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+}
+
+// Tiles: 0 grass, 1 path, 2 water, 3 tree, 4 rock
+export function buildMap(li) {
+  const L = D.LEVELS[li];
+  const grid = Array.from({ length: D.ROWS }, () => new Array(D.COLS).fill(0));
+  const pts = L.path.map(([c, r]) => ({ x: c + .5, y: r + .5 }));
+  for (let i = 0; i < L.path.length - 1; i++) {
+    let [c0, r0] = L.path[i]; const [c1, r1] = L.path[i + 1];
+    const dc = Math.sign(c1 - c0), dr = Math.sign(r1 - r0);
+    while (true) {
+      if (c0 >= 0 && c0 < D.COLS && r0 >= 0 && r0 < D.ROWS) grid[r0][c0] = 1;
+      if (c0 === c1 && r0 === r1) break; c0 += dc; r0 += dr;
+    }
+  }
+  for (const [c, r, w, h] of L.water || []) for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y] && grid[y][x] === 0) grid[y][x] = 2;
+  const rnd = mulberry32(li * 7919 + 13);
+  for (let y = 0; y < D.ROWS; y++) for (let x = 0; x < D.COLS; x++) {
+    if (grid[y][x] !== 0) continue;
+    const v = rnd();
+    if (v < (L.trees || 0)) grid[y][x] = 3; else if (v < (L.trees || 0) + (L.rocks || 0)) grid[y][x] = 4;
+  }
+  const seg = []; let len = 0;
+  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; const l = Math.hypot(b.x - a.x, b.y - a.y); seg.push({ a, b, l, s: len }); len += l; }
+  return { grid, pts, seg, len, li };
+}
+export function posAt(map, d) {
+  if (d <= 0) return { x: map.pts[0].x, y: map.pts[0].y, dx: 1 };
+  for (const s of map.seg) if (d <= s.s + s.l) { const f = (d - s.s) / s.l; return { x: s.a.x + (s.b.x - s.a.x) * f, y: s.a.y + (s.b.y - s.a.y) * f, dx: Math.sign(s.b.x - s.a.x) }; }
+  const p = map.pts[map.pts.length - 1]; return { x: p.x, y: p.y, dx: 1 };
+}
+
+const COLORS = ['#ff5a5a', '#4aa8ff', '#ffd23a', '#5ad16a'];
+
+export class Game {
+  constructor({ auth = true, rng = Math.random, fx = true } = {}) {
+    this.auth = auth; this.rnd = rng; this.wantFx = fx;
+    this.players = {}; this.towers = []; this.enemies = []; this.projs = []; this.fx = []; this.queue = [];
+    this.phase = 'lobby'; this.level = 0; this.waveIdx = 0; this.lives = D.START_LIVES; this.time = 0;
+    this.nextId = 1; this.speed = 1; this.auto = false; this.map = buildMap(0);
+    this.events = []; // for host: things to tell clients (sounds etc.)
+    this.stats = { leaks: [], kills: 0 };
+  }
+  // ----- players -----
+  addPlayer(id, name) {
+    const used = new Set(Object.values(this.players).map(p => p.color));
+    const color = COLORS.find(c => !used.has(c)) || '#ccc';
+    this.players[id] = { id, name: (name || 'Trainer').slice(0, 14), color, money: 0, box: [], focus: [], ready: false, boxStart: [] };
+  }
+  removePlayer(id) {
+    delete this.players[id];
+    // hand their creatures to the host so the defence doesn't collapse
+    const heir = Object.keys(this.players)[0];
+    for (const t of this.towers) if (t.owner === id) t.owner = heir;
+    this.recalc();
+  }
+  get nPlayers() { return Math.max(1, Object.keys(this.players).length); }
+  unlocked(sp) { return D.SPECIES[sp].unlock <= this.level + 1; }
+
+  // ----- level flow -----
+  brief(li) {
+    this.level = li; this.phase = 'brief'; this.map = buildMap(li);
+    this.towers = []; this.enemies = []; this.projs = []; this.queue = []; this.waveIdx = 0;
+    this.lives = D.START_LIVES; this.time = 0;
+    for (const p of Object.values(this.players)) { p.ready = false; p.boxStart = JSON.parse(JSON.stringify(p.box)); }
+  }
+  begin() {
+    const L = D.LEVELS[this.level];
+    for (const p of Object.values(this.players)) p.money = L.start;
+    this.phase = 'play'; this.paid = new Set(); this.stats = { leaks: [], kills: 0, waveLeaks: [], reach: [] };
+  }
+  retry() { for (const p of Object.values(this.players)) p.box = JSON.parse(JSON.stringify(p.boxStart)); this.brief(this.level); }
+  finishLevel() {
+    // creatures go back in their trainer's box; they keep level and XP, held upgrades are dropped
+    for (const t of this.towers) { const p = this.players[t.owner]; if (p) p.box.push({ sp: t.sp, lvl: t.lvl, xp: t.xp, lens: t.lens }); }
+    this.towers = [];
+    this.phase = this.level >= D.LEVELS.length - 1 ? 'victory' : 'won';
+  }
+  canStartWave() {
+    return this.phase === 'play' && this.waveIdx < D.LEVELS[this.level].waves.length && this.queue.length === 0;
+  }
+  startWave() {
+    if (!this.canStartWave()) return false;
+    const w = this.waveIdx++;
+    for (const gr of D.LEVELS[this.level].waves[w]) for (let i = 0; i < gr.n; i++) this.queue.push({ t: this.time + gr.at + i * gr.gap, k: gr.k, w });
+    this.queue.sort((a, b) => a.t - b.t);
+    this.stats.waveLeaks[w] = 0;
+    this.ev('wave');
+    return true;
+  }
+  ev(e) { this.events.push(e); }
+
+  // ----- towers -----
+  tileFree(c, r, sp) {
+    if (c < 0 || r < 0 || c >= D.COLS || r >= D.ROWS) return false;
+    const t = this.map.grid[r][c];
+    const ty = D.SPECIES[sp].type;
+    if (t === 2) { if (ty !== 'water' && ty !== 'ice') return false; } else if (t !== 0) return false;
+    return !this.towers.some(o => o.c === c && o.r === r);
+  }
+  act(pid, m) {
+    const p = this.players[pid]; if (!p) return false;
+    const tw = m.id != null ? this.towers.find(t => t.id === m.id) : null;
+    const mine = tw && tw.owner === pid;
+    switch (m.a) {
+      case 'place': {
+        if (this.phase !== 'play') return false;
+        let sp = m.sp, fromBox = null;
+        if (m.box != null) { fromBox = p.box[m.box]; if (!fromBox) return false; sp = fromBox.sp; }
+        if (!D.SPECIES[sp] || (!fromBox && !this.unlocked(sp))) return false;
+        if (!this.tileFree(m.c, m.r, sp)) return false;
+        const cost = fromBox ? 0 : D.SPECIES[sp].cost;
+        if (p.money < cost) return false;
+        p.money -= cost;
+        if (fromBox) p.box.splice(m.box, 1);
+        const t = { id: this.nextId++, sp, owner: pid, c: m.c, r: m.r, x: m.c + .5, y: m.r + .5, lvl: fromBox ? fromBox.lvl : 1, xp: fromBox ? fromBox.xp : 0, a: 0, b: 0, lens: fromBox ? !!fromBox.lens : false, mode: 'smart', spent: cost, kills: 0, dmg: 0, cd: 0 };
+        this.towers.push(t); this.recalc(); this.ev('place');
+        return true;
+      }
+      case 'up': {
+        if (!mine) return false;
+        const path = m.path === 'a' ? 'a' : 'b', other = path === 'a' ? 'b' : 'a';
+        const tier = tw[path];
+        if (tier >= 3) return false;
+        if (tier >= 2 && tw[other] >= 3) return false;
+        if (tier === 2 && D.stageOf(tw.lvl) < 2) return false;
+        const cost = D.upCost(tw.sp, tier);
+        if (p.money < cost) return false;
+        p.money -= cost; tw.spent += cost; tw[path]++; this.recalc(); this.ev('up');
+        return true;
+      }
+      case 'lvl': {
+        if (!mine || tw.lvl >= D.MAX_LVL) return false;
+        const need = D.xpNeed(tw.lvl); if (tw.xp < need) return false;
+        const st = D.stageOf(tw.lvl);
+        tw.xp -= need; tw.lvl++; this.recalc();
+        this.ev(D.stageOf(tw.lvl) > st ? 'evolve:' + tw.id : 'lvl:' + tw.id);
+        return true;
+      }
+      case 'lens': {
+        if (!mine || tw.lens || p.money < D.LENS_COST) return false;
+        p.money -= D.LENS_COST; tw.spent += D.LENS_COST; tw.lens = true; this.recalc(); return true;
+      }
+      case 'sell': {
+        if (!mine) return false;
+        p.money += Math.floor(tw.spent * .7);
+        this.towers = this.towers.filter(t => t !== tw); this.recalc(); this.ev('sell');
+        return true;
+      }
+      case 'mode': { if (!mine) return false; tw.mode = m.mode; return true; }
+      case 'gift': {
+        const q = this.players[m.to]; const amt = Math.floor(m.amt);
+        if (!q || q === p || !(amt > 0) || p.money < amt) return false;
+        p.money -= amt; q.money += amt; return true;
+      }
+      case 'focus': {
+        if (!D.TYPE_INFO[m.type]) return false;
+        const i = p.focus.indexOf(m.type); if (i >= 0) p.focus.splice(i, 1); else if (p.focus.length < 4) p.focus.push(m.type);
+        return true;
+      }
+      case 'ready': p.ready = !!m.v; return true;
+      case 'wave': return this.startWave();
+      case 'auto': this.auto = !!m.v; return true;
+      case 'speed': this.speed = m.v === 2 ? 2 : m.v === 3 ? 3 : 1; return true;
+    }
+    return false;
+  }
+  // Recompute stats, then apply neighbour auras.
+  recalc() {
+    for (const t of this.towers) { t.S = D.baseStats(t); t.bR = 0; t.bD = 0; t.bDet = false; }
+    for (const s of this.towers) {
+      const S = s.S; if (!(S.auraRate || S.auraDmg || S.auraDetect)) continue;
+      for (const t of this.towers) {
+        if (t === s) continue;
+        if (Math.hypot(t.x - s.x, t.y - s.y) > S.range + .01) continue;
+        t.bR = Math.max(t.bR, S.auraRate); t.bD = Math.max(t.bD, S.auraDmg); t.bDet = t.bDet || S.auraDetect;
+      }
+    }
+    for (const t of this.towers) { t.S.rate *= 1 + t.bR; t.S.dmg *= 1 + t.bD; if (t.bDet) t.S.detect = true; }
+  }
+
+  // ----- enemies -----
+  spawn(k, w, dist = 0) {
+    const boss = D.BOSSES[k], def = boss || D.ENEMY[k];
+    const hp = D.waveHp(this.level, w) * D.playerHpScale(this.nPlayers) * def.hp;
+    const e = {
+      id: this.nextId++, k, w, boss: !!boss, types: boss ? boss.types.slice() : [k], hp, max: hp, dist,
+      spd: 1.6 * def.spd, armor: def.armor || 0, shred: 0, air: !!def.air, hidden: !!def.hidden,
+      regen: def.regen || 0, noSlow: !!def.noSlow, noBurn: !!def.noBurn, noPoison: !!def.noPoison,
+      blink: def.blink || 0, bt: def.blink || 0, lives: boss ? boss.lives : 0, reward: boss ? boss.reward : 0,
+      slowF: 0, slowT: 0, rootT: 0, burn: null, psn: null, corrode: 0, x: 0, y: 0, dx: 1,
+      ft: boss && boss.freezeTowers || 0, st: boss && boss.summon || 0,
+    };
+    const p = posAt(this.map, dist); e.x = p.x; e.y = p.y;
+    this.enemies.push(e); return e;
+  }
+
+  step(dt) {
+    if (this.phase !== 'play') { this.tickFx(dt); return; }
+    this.time += dt;
+    if (this.auth) {
+      while (this.queue.length && this.queue[0].t <= this.time) { const q = this.queue.shift(); this.spawn(q.k, q.w); }
+    }
+    // enemies
+    for (const e of this.enemies) {
+      if (e.dead) continue;
+      let v = e.spd;
+      if (e.revealT > 0) e.revealT -= dt;
+      if (e.rootT > 0) { e.rootT -= dt; v = 0; }
+      else if (e.slowT > 0) { e.slowT -= dt; v *= 1 - (e.boss ? e.slowF * .5 : e.slowF); }
+      e.dist += v * dt;
+      if (e.blink && this.auth) { e.bt -= dt; if (e.bt <= 0) { e.bt = e.blink; e.dist += 1.3; this.addFx('blink', e.x, e.y); } }
+      const p = posAt(this.map, e.dist); e.x = p.x; e.y = p.y; if (p.dx) e.dx = p.dx;
+      if (!this.auth) continue;
+      if (e.regen) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);
+      if (e.burn) { e.burn.t -= dt; this.dot(e, e.burn.dps * dt, e.burn.src, 'fire'); if (e.burn && e.burn.t <= 0) e.burn = null; }
+      if (e.psn && !e.dead) { e.psn.t -= dt; this.dot(e, e.psn.dps * e.psn.n * dt, e.psn.src, 'poison'); if (e.psn && e.psn.t <= 0) { e.psn = null; e.corrode = 0; } }
+      const B = D.BOSSES[e.k];
+      if (B && B.shift) { const i = Math.min(B.shift.length - 1, Math.floor((1 - e.hp / e.max) * B.shift.length)); if (e.types[0] !== B.shift[i]) { e.types = [B.shift[i]]; this.addFx('shift', e.x, e.y); this.ev('shift'); } }
+      if (e.ft) { e.ft -= dt; if (e.ft <= 0) { e.ft = B.freezeTowers; for (const t of this.towers) if (Math.hypot(t.x - e.x, t.y - e.y) < 2.6) { t.frozen = 2.5; } this.addFx('freeze', e.x, e.y); this.ev('freeze'); } }
+      if (e.st) { e.st -= dt; if (e.st <= 0) { e.st = B.summon; for (let i = 0; i < 2; i++) this.spawn('ghost', e.w, Math.max(0, e.dist - .3 - i * .4)); } }
+      if (e.dist >= this.map.len && !e.dead) {
+        e.dead = true; const c = D.leakCost(e); this.lives -= c;
+        this.stats.leaks.push(c); if (this.stats.waveLeaks) this.stats.waveLeaks[e.w] = (this.stats.waveLeaks[e.w] || 0) + c;
+        this.ev('leak');
+      }
+    }
+    // towers
+    for (const t of this.towers) {
+      if (!t.S) continue;
+      if (t.frozen > 0) { t.frozen -= dt; continue; }
+      t.cd -= dt;
+      if (t.S.tsunami) { t.tsT = (t.tsT ?? t.S.tsunami) - dt; if (t.tsT <= 0) { const hit = this.inRange(t); if (hit.length) { t.tsT = t.S.tsunami; for (const e of hit) this.hit(e, t, t.S.dmg * 3, { knock: .6 }); this.addFx('ring', t.x, t.y, t.S.range, '#6890f0'); } } }
+      if (t.S.future) { t.fsT = (t.fsT ?? t.S.future) - dt; if (t.fsT <= 0) { const hit = this.inRange(t).sort((a, b) => b.hp - a.hp); if (hit.length) { t.fsT = t.S.future; this.hit(hit[0], t, t.S.dmg * 6); this.addFx('boom', hit[0].x, hit[0].y, 1, '#f85888'); } } }
+      if (t.cd > 0) continue;
+      const tg = this.targets(t); if (!tg.length) continue;
+      t.cd = 1 / t.S.rate; t.face = Math.sign(tg[0].x - t.x) || t.face || 1; t.shot = .15;
+      this.attack(t, tg);
+    }
+    // projectiles
+    for (const p of this.projs) {
+      const e = this.enemies.find(x => x.id === p.tid && !x.dead);
+      if (e) { p.tx = e.x; p.ty = e.y; }
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), mv = 9 * dt;
+      if (d <= mv) {
+        p.done = true;
+        if (e && this.auth) this.impact(p, e);
+      } else { p.x += dx / d * mv; p.y += dy / d * mv; }
+    }
+    this.projs = this.projs.filter(p => !p.done);
+    this.enemies = this.enemies.filter(e => !e.dead);
+    this.tickFx(dt);
+    if (this.auth) this.checkWaveBonus();
+    if (this.auth && this.lives <= 0) { this.lives = 0; this.phase = 'lost'; }
+    else if (this.auth && this.waveIdx >= D.LEVELS[this.level].waves.length && !this.queue.length && !this.enemies.length) this.finishLevel();
+    else if (this.auth && this.auto && this.canStartWave() && !this.enemies.length) this.startWave();
+  }
+  tickFx(dt) { for (const f of this.fx) f.t -= dt; this.fx = this.fx.filter(f => f.t > 0); for (const t of this.towers) if (t.shot > 0) t.shot -= dt; }
+  addFx(kind, x, y, r, col, x2, y2, txt) { if (this.wantFx) this.fx.push({ kind, x, y, r, col, x2, y2, txt, t: kind === 'txt' ? .9 : .35, T: kind === 'txt' ? .9 : .35 }); }
+
+  sees(t, e) { return !e.hidden || t.S.detect || e.revealT > 0; }
+  inRange(t, r = t.S.range) {
+    const out = [];
+    for (const e of this.enemies) {
+      if (e.dead || e.dist < 0) continue;
+      if (!this.sees(t, e)) continue;
+      if (t.S.noAir && e.air) continue;
+      if ((e.x - t.x) ** 2 + (e.y - t.y) ** 2 <= r * r) out.push(e);
+    }
+    return out;
+  }
+  targets(t) {
+    const c = this.inRange(t); if (!c.length) return c;
+    const ty = t.S.type, m = t.mode;
+    const key = m === 'last' ? e => -e.dist : m === 'strong' ? e => e.hp : m === 'close' ? e => -Math.hypot(e.x - t.x, e.y - t.y)
+      : m === 'first' ? e => e.dist : e => D.eff(ty, e.types) * 1000 + e.dist;
+    c.sort((a, b) => key(b) - key(a));
+    if (m === 'smart' && D.eff(ty, c[0].types) === 0) return []; // don't waste shots on immune enemies
+    return c.slice(0, Math.max(1, t.S.multi));
+  }
+  attack(t, tg) {
+    const S = t.S;
+    if (S.atk === 'proj') {
+      for (const e of tg) this.projs.push({ x: t.x, y: t.y - .2, tx: e.x, ty: e.y, tid: e.id, src: t.id, type: S.type });
+    } else if (S.atk === 'melee') {
+      for (const e of tg) { if (this.auth) this.hit(e, t, S.dmg); this.addFx('punch', e.x, e.y, .5, D.TYPE_INFO[S.type].color); }
+    } else if (S.atk === 'chain') {
+      let cur = tg[0], hit = new Set(), mul = 1, px = t.x, py = t.y;
+      for (let i = 0; i <= S.chain && cur; i++) {
+        hit.add(cur); this.addFx('zap', px, py, 0, '#ffe060', cur.x, cur.y);
+        if (this.auth) this.hit(cur, t, S.dmg * mul);
+        px = cur.x; py = cur.y; mul *= .75;
+        let best = null, bd = 1.9;
+        for (const e of this.enemies) { if (e.dead || hit.has(e) || !this.sees(t, e)) continue; const d = Math.hypot(e.x - px, e.y - py); if (d < bd) { bd = d; best = e; } }
+        cur = best;
+      }
+    } else if (S.atk === 'pulse') {
+      const all = this.inRange(t);
+      if (this.auth) for (const e of all) this.hit(e, t, S.dmg);
+      this.addFx('ring', t.x, t.y, S.range, D.TYPE_INFO[S.type].color);
+    } else if (S.atk === 'beam') {
+      const e0 = tg[0]; const dx = e0.x - t.x, dy = e0.y - t.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
+      const R = S.range + .5;
+      if (this.auth) for (const e of this.enemies) {
+        if (e.dead || !this.sees(t, e)) continue;
+        const rx = e.x - t.x, ry = e.y - t.y, along = rx * ux + ry * uy;
+        if (along < 0 || along > R) continue;
+        if (Math.abs(rx * uy - ry * ux) < .5) this.hit(e, t, S.dmg);
+      }
+      this.addFx('beam', t.x, t.y, 0, '#a070ff', t.x + ux * R, t.y + uy * R);
+    }
+  }
+  impact(p, e) {
+    const t = this.towers.find(x => x.id === p.src); if (!t) return;
+    const S = t.S;
+    this.hit(e, t, S.dmg);
+    if (S.splash) {
+      for (const o of this.enemies) if (o !== e && !o.dead && this.sees(t, o) && Math.hypot(o.x - e.x, o.y - e.y) < S.splash) this.hit(o, t, S.dmg * .6);
+      this.addFx('boom', e.x, e.y, S.splash, D.TYPE_INFO[S.type].color);
+    }
+    if (S.pierce > 1) {
+      const near = this.enemies.filter(o => o !== e && !o.dead && this.sees(t, o) && Math.hypot(o.x - e.x, o.y - e.y) < 1.2).slice(0, S.pierce - 1);
+      for (const o of near) this.hit(o, t, S.dmg * .8);
+    }
+  }
+  hit(e, t, base, extra) {
+    if (e.dead) return;
+    const S = t.S;
+    if (e.hidden && S.detect) e.revealT = 2; // a seer's hit reveals the ghost to everyone for 2 s
+    let m = D.eff(S.type, e.types);
+    if (m === 0) { this.addFx('txt', e.x, e.y - .4, 0, '#bbb', 0, 0, 'immune'); return; }
+    if (e.air && S.antiair > 1) m *= S.antiair;
+    let dmg = base * m;
+    if (S.crit && this.rnd() < S.crit.c) { dmg *= S.crit.m; if (S.stun && !e.boss) e.rootT = Math.max(e.rootT, S.stun); }
+    if (S.hex && (e.slowT > 0 || e.burn || e.psn)) dmg *= 1 + S.hex;
+    if (e.psn && e.corrode) dmg *= 1 + e.corrode;
+    const armor = Math.max(0, e.armor - Math.max(S.shred, e.shred));
+    if (armor > 0) dmg = Math.max(dmg * .25, dmg - armor);
+    this.apply(e, dmg, t);
+    if (e.dead) return;
+    if (S.shred) e.shred = Math.max(e.shred, Math.min(S.shred, 99));
+    if (S.burn && !e.noBurn) e.burn = { dps: S.burn.dps, t: S.burn.d, src: t.id };
+    if (S.poison && !e.noPoison) {
+      if (!e.psn) e.psn = { n: 0, dps: S.poison.dps, t: 0, src: t.id };
+      e.psn.n = Math.min(S.poison.max, e.psn.n + 1); e.psn.dps = Math.max(e.psn.dps, S.poison.dps); e.psn.t = S.poison.d; e.psn.src = t.id;
+      if (S.corrode) e.corrode = Math.max(e.corrode, S.corrode);
+    }
+    if (S.slow && !e.noSlow) { e.slowF = Math.max(e.slowT > 0 ? e.slowF : 0, S.slow.f); e.slowT = Math.max(e.slowT, S.slow.d); }
+    if (!e.boss) {
+      if (S.root && this.rnd() < S.root.c) e.rootT = Math.max(e.rootT, S.root.d);
+      if (S.stun && S.atk !== 'melee') e.rootT = Math.max(e.rootT, S.stun);
+      const kn = (extra && extra.knock) || (S.knock && this.rnd() < S.knock.c ? S.knock.d : 0);
+      if (kn) e.dist = Math.max(0, e.dist - kn);
+      if (S.confuse && this.rnd() < S.confuse.c) { e.dist = Math.max(0, e.dist - S.confuse.d); this.addFx('txt', e.x, e.y - .4, 0, '#f85888', 0, 0, '?!'); }
+    }
+  }
+  dot(e, dmg, srcId, type) {
+    if (e.dead) return;
+    const t = this.towers.find(x => x.id === srcId);
+    let m = D.eff(type, e.types); if (!m) return;
+    const v = dmg * m;
+    if (t) this.apply(e, v, t); else { e.hp -= v; if (e.hp <= 0) this.kill(e, null); }
+  }
+  apply(e, dmg, t) {
+    const real = Math.min(dmg, e.hp);
+    e.hp -= dmg; t.dmg += real;
+    if (t.lvl < D.MAX_LVL) t.xp += real;
+    if (e.hp <= 0) this.kill(e, t);
+  }
+  kill(e, t) {
+    e.dead = true; this.stats.kills++;
+    if (this.stats.reach) this.stats.reach[e.w] = Math.max(this.stats.reach[e.w] || 0, e.dist / this.map.len);
+    let r = e.boss ? e.reward : D.killReward(this.level);
+    if (t) { t.kills++; if (t.S.reap) r += t.S.reap; }
+    for (const p of Object.values(this.players)) p.money += r;
+    this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
+    this.addFx('txt', e.x, e.y - .3, 0, '#ffd84a', 0, 0, '+' + r);
+    if (e.boss) this.ev('bossdown');
+  }
+  // money paid when a wave's last enemy is gone (called by host each frame)
+  checkWaveBonus() {
+    if (!this.auth || this.phase !== 'play') return;
+    this.paid = this.paid || new Set();
+    for (let w = 0; w < this.waveIdx; w++) {
+      if (this.paid.has(this.level * 100 + w)) continue;
+      if (this.queue.some(q => q.w === w) || this.enemies.some(e => e.w === w)) continue;
+      this.paid.add(this.level * 100 + w);
+      let bounty = 0; for (const t of this.towers) bounty += t.S ? t.S.bounty : 0;
+      for (const p of Object.values(this.players)) {
+        let own = 0; for (const t of this.towers) if (t.owner === p.id && t.S) own += t.S.bounty;
+        p.money += D.waveBonus(this.level, w) + own;
+      }
+      this.ev('waveclear:' + w);
+    }
+  }
+
+  // ----- network serialisation -----
+  towerWire(t) { return { id: t.id, sp: t.sp, owner: t.owner, c: t.c, r: t.r, lvl: t.lvl, xp: Math.floor(t.xp), a: t.a, b: t.b, lens: t.lens, mode: t.mode, spent: t.spent, kills: t.kills, dmg: Math.floor(t.dmg) }; }
+  discrete() {
+    return { phase: this.phase, level: this.level, waveIdx: this.waveIdx, lives: this.lives, speed: this.speed, auto: this.auto, nextId: this.nextId, qn: this.queue.length,
+      players: this.players, towers: this.towers.map(t => this.towerWire(t)) };
+  }
+  loadDiscrete(d) {
+    const lvChanged = d.level !== this.level || !this.map || this.map.li !== d.level;
+    Object.assign(this, { phase: d.phase, level: d.level, waveIdx: d.waveIdx, lives: d.lives, speed: d.speed, auto: d.auto, nextId: d.nextId, players: d.players, qn: d.qn });
+    if (lvChanged) this.map = buildMap(d.level);
+    const old = new Map(this.towers.map(t => [t.id, t]));
+    this.towers = d.towers.map(w => { const o = old.get(w.id) || { cd: 0 }; return Object.assign(o, w, { x: w.c + .5, y: w.r + .5 }); });
+    this.recalc();
+    if (d.phase !== 'play') { this.enemies = []; this.projs = []; }
+  }
+  snapshot() {
+    return {
+      e: this.enemies.map(e => [e.id, e.k, Math.round(e.dist * 100), Math.ceil(e.hp), Math.ceil(e.max), (e.slowT > 0 ? 1 : 0) | (e.rootT > 0 ? 2 : 0) | (e.burn ? 4 : 0) | (e.psn ? 8 : 0) | (e.revealT > 0 ? 16 : 0), e.boss ? e.types.join('/') : 0]),
+      l: this.lives, w: this.waveIdx, q: this.queue.length,
+      m: Object.values(this.players).map(p => [p.id, Math.floor(p.money)]),
+      x: this.towers.map(t => [t.id, Math.floor(t.xp), t.kills, t.frozen > 0 ? 1 : 0]),
+    };
+  }
+  loadSnapshot(s) {
+    this.lives = s.l; this.waveIdx = s.w; this.qn = s.q;
+    for (const [id, money] of s.m) if (this.players[id]) this.players[id].money = money;
+    const tm = new Map(this.towers.map(t => [t.id, t]));
+    for (const [id, xp, kills, fr] of s.x) { const t = tm.get(id); if (t) { t.xp = xp; t.kills = kills; t.frozen = fr ? .3 : 0; } }
+    const em = new Map(this.enemies.map(e => [e.id, e]));
+    const next = [];
+    for (const [id, k, dist, hp, max, fl, ty] of s.e) {
+      let e = em.get(id);
+      if (!e) {
+        const def = D.BOSSES[k] || D.ENEMY[k];
+        e = { id, k, boss: !!D.BOSSES[k], types: D.BOSSES[k] ? D.BOSSES[k].types.slice() : [k], spd: 1.6 * def.spd, air: !!def.air, hidden: !!def.hidden, x: 0, y: 0, dx: 1, slowF: .35 };
+      }
+      em.delete(id);
+      e.dist = dist / 100; e.hp = hp; e.max = max; e.slowT = fl & 1 ? .25 : 0; e.rootT = fl & 2 ? .25 : 0; e.burn = fl & 4 ? 1 : null; e.psn = fl & 8 ? 1 : null; e.revealT = fl & 16 ? .25 : 0;
+      if (ty) e.types = ty.split('/');
+      const p = posAt(this.map, e.dist); e.x = p.x; e.y = p.y; if (p.dx) e.dx = p.dx;
+      next.push(e);
+    }
+    // enemies that vanished: killed (or leaked)
+    for (const e of em.values()) if (e.dist < this.map.len - .3) this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
+    this.enemies = next;
+  }
+}

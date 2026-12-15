@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Critterfort sprite sheet</title>
+<style>body{background:#3d6b3a;font:12px monospace;color:#fff;margin:10px}.row{display:flex;gap:6px;align-items:end;margin-bottom:4px}.c{text-align:center;width:96px}img{image-rendering:pixelated}</style></head>
+<body><div id="o"></div>
+<script type="module">
+import { towerSprite, enemySprite, spriteURL } from './js/sprites.js';
+import { SPECIES, ENEMY, BOSSES } from './js/data.js';
+const o = document.getElementById('o'); let h = '';
+for (const [k, s] of Object.entries(SPECIES)) { h += '<div class="row">'; for (let st = 1; st <= 3; st++) h += `<div class="c"><img src="${spriteURL(towerSprite(k, st), 4)}"><br>${s.names[st - 1]}</div>`; h += '</div>'; }
+h += '<div class="row" style="flex-wrap:wrap">'; for (const k of Object.keys(ENEMY)) h += `<div class="c"><img src="${spriteURL(enemySprite(k, k), 3)}"><br>${k}</div>`; h += '</div>';
+h += '<div class="row">'; for (const [k, b] of Object.entries(BOSSES)) h += `<div class="c" style="width:130px"><img src="${spriteURL(enemySprite(k, b.types[0]), 3)}"><br>${b.name}</div>`; h += '</div>';
+o.innerHTML = h;
+</script></body></html>

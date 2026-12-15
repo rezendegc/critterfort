@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Critterfort</title>
+<link rel="stylesheet" href="css/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><rect x='3' y='5' width='10' height='9' fill='%23f4ead0'/><path d='M8 0l3 5H5z' fill='%23f08030'/></svg>">
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="brand">CRITTERFORT</div>
+    <div id="lvlname" class="pill"></div>
+    <div id="wavebox" class="pill"></div>
+    <div id="lives" class="pill hearts"></div>
+    <div id="coins" class="pill coins"></div>
+    <div id="nextwave" class="nextwave"></div>
+    <div class="spacer"></div>
+    <button id="btnWave" class="btn go">Start wave ▶</button>
+    <label class="chk" title="Start the next wave automatically when the field is clear"><input type="checkbox" id="chkAuto"> auto</label>
+    <button id="btnSpeed" class="btn small" title="Game speed (host)">1x</button>
+    <button id="btnChart" class="btn small" title="Type chart">Types</button>
+    <button id="btnMute" class="btn small" title="Sound">♪</button>
+    <div id="net" class="pill net"></div>
+  </header>
+  <main>
+    <div id="stage"><canvas id="cv"></canvas><div id="toast"></div></div>
+    <aside id="side">
+      <div id="panel"></div>
+      <div id="team"></div>
+    </aside>
+  </main>
+</div>
+<div id="modal" class="hidden"><div id="modalbox"></div></div>
+<div id="tip" class="hidden"></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

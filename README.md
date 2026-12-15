@@ -1,0 +1,22 @@
+# Critterfort
+
+A co-op creature tower defense game for 1–4 friends in the browser. All creatures and art are original.
+
+- Place creatures beside the path. There are 15 element types with classic first-generation matchups: ×2, ×½ and ×0.
+- Creatures earn XP from the damage they deal. Level them up by hand; they evolve at Lv 6 and Lv 12.
+- Each creature can learn moves on two upgrade paths. Only one path can reach tier 3, and tier 3 needs an evolved creature.
+- Ghosts are invisible unless a creature has Ghost-sight: a Psychic or Ghost type, a Spirit Lens, or a reveal aura.
+- There are 5 levels and 5 bosses. A briefing before each level shows every wave and what it is weak to, so each player can claim element types to focus on.
+- Creatures go back into your box between levels and keep their levels. The run resets when you start a new game.
+
+## Playing together
+
+One player clicks **Host a game** and shares the code or invite link. The others click **Join game**. The connection is peer to peer: PeerJS for setup, then Metered TURN as a relay when a direct connection fails. The host's browser runs the game.
+
+## Dev
+
+- `index.html?solo=3&rich`: jump straight into level 3 with plenty of coins.
+- `balance.html`: the headless bot simulation used for balancing. See [BALANCE.md](BALANCE.md).
+- `sprites.html`: a sheet showing every sprite.
+
+There is no build step. Serve the folder with any static web server.
