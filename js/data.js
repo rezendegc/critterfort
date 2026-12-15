@@ -533,9 +533,6 @@ export const BOSSES = {
 // ---------- levels ----------
 // Grid is 22 x 13 tiles. Path = waypoints (axis aligned). Waves: groups of [type|boss, count, gap seconds, delay].
 export const COLS = 22, ROWS = 13; // default map size; levels may set size: [cols, rows]
-// Individual coins: the trainer whose creature lands the KO gets the full reward,
-// every other trainer gets this share of it. Wave bonuses go to everyone in full.
-export const KILL_SHARE = .4;
 const g = (k, n, gap = .8, at = 0) => ({ k, n, gap, at });
 export const LEVELS = [
   {
@@ -692,8 +689,8 @@ LEVELS.forEach((L, i) => { L.unlocks = SPECIES_ORDER.filter(s => SPECIES[s].unlo
 export const BOSS_DROP = Object.fromEntries(SPECIES_ORDER.filter(s => SPECIES[s].rare && SPECIES[s].rare !== 'flawless').map(s => [SPECIES[s].rare, s]));
 
 export const START_LIVES = 40;
-// HP grows with players. Coins are personal (KO bonus + shared cut), so each extra trainer adds less than a full share.
-export const HP_SCALE = { base: .4, per: .6, crowd: .3 }; // crowd: a 4th trainer has fewer good tiles left
+// HP grows with players (every trainer earns every coin, so each one adds a full share of income).
+export const HP_SCALE = { base: .15, per: .85, crowd: .15 }; // crowd: a 4th trainer has fewer good tiles left
 export const playerHpScale = n => HP_SCALE.base + HP_SCALE.per * n - HP_SCALE.crowd * Math.max(0, n - 3);
 // Per-wave enemy HP growth inside a level.
 export const waveHp = (lv, w) => LEVELS[lv].base * (1 + 0.14 * w);

@@ -7,7 +7,7 @@ A co-op creature tower defense game for 1–4 friends in the browser. All creatu
 - Each creature can learn moves on two upgrade paths. Only one path can reach tier 3, and tier 3 needs an evolved creature.
 - Ghosts are invisible unless a creature has Ghost-sight: a Psychic or Ghost type, a Spirit Lens, or a reveal aura.
 - There are 8 levels and 8 bosses. Every map has its own size (14×14 up to 24×14) and route shape: snakes, a self-crossing pass, zigzags, a loop, a spiral into a central fort, lava fields and two-path maps. A briefing before each level shows every wave and what it is weak to, so each player can claim element types to focus on.
-- Coins are personal. The trainer whose creature lands a KO gets the full reward, every other trainer gets 40% of it. Wave bonuses go to everyone in full. Use the gift button to help a teammate.
+- Coins are shared: every trainer gets the full reward for every KO and wave, so nobody snowballs ahead and the team can plan together.
 - Creatures go back into your box between levels and keep their levels. The run resets when you start a new game.
 - 39 creatures. Each level unlocks new ones, and each has a role: rapid, sniper (long range, instant hit), splash, area pulse, slow, root, knockback, curse, chain, beam, aura or economy. Range runs from short (melee) to very long (snipers).
 - 7 rare dual-type creatures drop from bosses. 3 mythics unlock when a team clears level 3 or later without losing a life. Each trainer can field one of each.

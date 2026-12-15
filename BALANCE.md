@@ -17,20 +17,20 @@ Run it yourself: open `balance.html` and press Run. In the console you can also 
 
 ## Results (final values, 8 levels)
 
-The latest tuning pass came after two changes: every level got its own map size and route shape, and coins became personal (full KO reward to the killer's trainer, 40% to everyone else, wave bonuses to all). Teams now earn less in total than before, so enemy HP scales as `0.4 + 0.6 × players`, minus 0.3 for a fourth player (they have fewer good tiles left). Each level was then grid-searched in order with creatures and rares carried over.
+The latest tuning pass came after two changes: every level got its own map size and route shape, and we briefly tried personal coins (KO reward to the killer's trainer) and went back to shared coins: every trainer gets every reward, so an early lead can't snowball. Enemy HP scales as `0.15 + 0.85 × players`, minus 0.15 for a fourth player (they have fewer good tiles left). Each level was then grid-searched in order with creatures and rares carried over.
 
-Campaigns are 6 seeds per row. Each cell shows win rate and average lives lost (of 40).
+Campaigns are 6 seeds per solo row and 4 per multiplayer row. Each cell shows win rate and average lives lost (of 40).
 
 | Strategy | Players | L1 | L2 | L3 | L4 | L5 | L6 | L7 | L8 |
 |---|---|---|---|---|---|---|---|---|---|
 | se | 1 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 7 | 100%, 2 |
-| se | 2 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 5 | 100%, 1 |
-| se | 3 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 14 | 100%, 1 |
-| se | 4 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 4 | 100%, 0 |
+| se | 2 | 100%, 2 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 7 | 100%, 0 |
+| se | 3 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 3 | 100%, 0 |
+| se | 4 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 1 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 |
 | random | 1 | 100%, 7 | 67%, 16 | 100%, 7 | 100%, 1 | 25%, 35 | 0% | – | – |
-| random | 3 | 100%, 2 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 4 | 67%, 32 | 25%, 39 | 100%, 20 (1 run) |
+| random | 3 | 75%, 10 | 100%, 1 | 100%, 0 | 100%, 0 | 100%, 10 | 33%, 36 | 100%, 33 (1 run) | 0% |
 | neutral | 1 | 67%, 27 | 50%, 26 | 0% | – | – | – | – | – |
-| neutral | 3 | 100%, 4 | 50%, 20 | 0% | – | – | – | – | – |
+| neutral | 3 | 100%, 7 | 75%, 10 | 0% | – | – | – | – | – |
 
 Final values: bases 32 / 150 / 146 / 231 / 342 / 387 / 408 / 320; boss HP multipliers 9.5 / 20.8 / 12.5 / 8.5 / 12.1 / 5.6 / 4.4 / 6.5.
 
@@ -44,7 +44,7 @@ Bots are worse than people at placing creatures and spreading upgrades, so real 
 - **Ghost-sight is the real gate on Level 4.** A hit from a creature that can see ghosts now reveals that ghost to every creature for 2 seconds. Before that change, Ghost waves were all-or-nothing.
 - **Mythics need a flawless clear on level 3 or later.** Without that limit, bots unlocked all three mythics on the first three levels.
 - **Boss mechanics in the expansion:** Magmaw erupts and stuns nearby creatures, Stormcaller raises a 2-second shield every 8 seconds (damage and DoT both blocked), and Chimerex splits into Fire, Water and Grass heads, so a single-type team can't finish it.
-- **Enemy HP grows with player count** (`0.4 + 0.6 × players`, minus 0.3 for a fourth player). Coins are personal, so an extra trainer adds less than a full share of income.
+- **Enemy HP grows with player count** (`0.15 + 0.85 × players`, minus 0.15 for a fourth player). Every trainer earns every coin, so each one adds a full share of income.
 
 ## Sources
 

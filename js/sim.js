@@ -411,8 +411,8 @@ export class Game {
     if (this.stats.reach) this.stats.reach[e.w] = Math.max(this.stats.reach[e.w] || 0, e.dist / routeLen(this.map, e.route));
     let r = e.boss ? e.reward : D.killReward(this.level);
     if (t) { t.kills++; if (t.S.reap) r += t.S.reap; }
-    const own = t && this.players[t.owner], ps = Object.values(this.players);
-    for (const p of ps) p.money += !own || ps.length === 1 || p === own ? r : Math.round(r * D.KILL_SHARE * 10) / 10;
+    // coins are shared: every trainer gets the full reward, so nobody snowballs ahead
+    for (const p of Object.values(this.players)) p.money += r;
     this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
     this.addFx('txt', e.x, e.y - .3, 0, '#ffd84a', 0, 0, '+' + r);
     if (e.boss && this.auth) {

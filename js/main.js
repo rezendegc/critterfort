@@ -483,7 +483,7 @@ function syncModal() {
     const link = Net.code ? `${location.origin}${location.pathname}?join=${Net.code}` : '';
     h = `<h1>CRITTERFORT</h1>${Net.code ? `<h2>Game code: <span style="letter-spacing:4px">${Net.code}</span></h2><div class="row"><input type="text" readonly value="${link}" style="width:360px" onclick="this.select()"><button class="btn small" onclick="navigator.clipboard.writeText('${link}')">Copy invite link</button></div>` : '<h2>Solo run</h2>'}
       <h3>Trainers (${ps.length}/4)</h3>${plist}
-      <p class="muted">Enemy HP grows with the number of trainers. Coins are personal: the trainer whose creature lands a KO gets the full reward, everyone else gets a ${Math.round(D.KILL_SHARE * 100)}% cut. Wave bonuses go to everyone. Share with the gift button.</p>
+      <p class="muted">Enemy HP grows with the number of trainers. Everyone earns the same coins from every KO and wave, so plan purchases together.</p>
       ${host ? `<button class="btn go" data-act="ctl" data-v="start">Start the run ▶</button>` : '<p>Waiting for the host to start…</p>'}`;
   } else if (ph === 'brief') {
     const L = level();
