@@ -215,8 +215,249 @@ export const SPECIES = {
       U('Dragon Dance', '+30% speed, +20% damage', s => { s.rate *= 1.3; s.dmg *= 1.2; }),
       U('Twister', 'Beam slows 30%', s => { s.slow = { f: .3, d: 1.5 }; })],
   },
+
+  // ----- second creature per type: different roles -----
+  zippip: {
+    names: ['Zippip', 'Voltwhirr', 'Thunderhum'], type: 'electric', cost: 110, unlock: 1, role: 'Rapid',
+    dmg: 2.6, rate: 4.5, range: 2.2, atk: 'proj', fx: { pspd: 14 },
+    blurb: 'Tiny spark bird. Very fast, tiny zaps.',
+    a: [U('Static Wings', '+35% damage', s => { s.dmg *= 1.35; }),
+      U('Twin Spark', 'Shoots 2 targets', s => { s.multi = Math.max(s.multi, 2); }),
+      U('Hummingstorm', 'x2 damage, 3 targets', s => { s.dmg *= 2; s.multi = 3; })],
+    b: [U('Overclock', '+35% attack speed', s => { s.rate *= 1.35; }),
+      U('Jolt', '10% chance to paralyze', s => { s.root = { c: .1, d: .5 }; }),
+      U('Lightspeed', 'x1.8 attack speed, +0.5 range', s => { s.rate *= 1.8; s.range += .5; })],
+  },
+  spritzel: {
+    names: ['Spritzel', 'Jetarcher', 'Torrentine'], type: 'water', cost: 170, unlock: 2, role: 'Sniper', mode: 'strong',
+    dmg: 40, rate: .35, range: 5.5, atk: 'snipe', fx: {},
+    blurb: 'Archer fish. Huge range, one big hit on the strongest enemy.',
+    a: [U('Focused Jet', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Pressure Point', '25% crits x2.5', s => { s.crit = { c: .25, m: 2.5 }; }),
+      U('Torrent Lance', 'x2.2 damage, pierces 3', s => { s.dmg *= 2.2; s.pierce = 3; })],
+    b: [U('Steady Aim', '+35% attack speed', s => { s.rate *= 1.35; }),
+      U('Scope Eyes', 'Sees Ghosts, +1 range', s => { s.detect = true; s.range += 1; }),
+      U('Rapid Volley', 'x1.8 attack speed', s => { s.rate *= 1.8; })],
+  },
+  hivlet: {
+    names: ['Hivlet', 'Combster', 'Queenhive'], type: 'bug', cost: 140, unlock: 2, role: 'Multi-target',
+    dmg: 5, rate: 1.2, range: 2.6, atk: 'proj', fx: { multi: 3 },
+    blurb: 'A little hive. Sends bees at 3 enemies at once.',
+    a: [U('Bigger Bees', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Swarm', '5 targets', s => { s.multi = 5; }),
+      U('Royal Jelly', '8 targets, +50% damage', s => { s.multi = 8; s.dmg *= 1.5; })],
+    b: [U('Busy Bees', '+35% attack speed', s => { s.rate *= 1.35; }),
+      U('Sticky Honey', 'Slows 25%', s => { s.slow = { f: .25, d: 1.5 }; }),
+      U('Stinger', 'Poison 6/s, stacks 3', s => { s.poison = { dps: 6, max: 3, d: 3 }; })],
+  },
+  snapvine: {
+    names: ['Snapvine', 'Gulpetal', 'Verdantrap'], type: 'grass', cost: 150, unlock: 3, role: 'Control',
+    dmg: 16, rate: .5, range: 1.8, atk: 'melee', fx: { root: { c: 1, d: 1.1 } },
+    blurb: 'Flytrap. Short range, grabs and holds every enemy it bites.',
+    a: [U('Long Stem', '+0.6 range', s => { s.range += .6; }),
+      U('Double Bite', 'Bites 2 enemies', s => { s.multi = Math.max(s.multi, 2); }),
+      U('Devour', 'x2.5 damage, holds 1.8s', s => { s.dmg *= 2.5; s.root = { c: 1, d: 1.8 }; })],
+    b: [U('Quick Snap', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Digestive Acid', 'Cracks 3 armor', s => { s.shred = Math.max(s.shred, 3); }),
+      U('Thorn Garden', 'Bites everything in range', s => { s.atk = 'pulse'; })],
+  },
+  flurrby: {
+    names: ['Flurrby', 'Squallow', 'Whiteout'], type: 'ice', cost: 140, unlock: 3, role: 'Area control',
+    dmg: 4, rate: .7, range: 2.0, atk: 'pulse', fx: { slow: { f: .4, d: 1.2 } },
+    blurb: 'Snow cloud. Chills everything around it.',
+    a: [U('Cold Front', '+0.5 range', s => { s.range += .5; }),
+      U('Flash Freeze', '10% chance to freeze', s => { s.root = { c: .1, d: 1 }; }),
+      U('Whiteout', 'Slows 60%, x2 damage', s => { s.slow = { f: .6, d: 1.5 }; s.dmg *= 2; })],
+    b: [U('Sleet', '+60% damage', s => { s.dmg *= 1.6; }),
+      U('Gusty', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Frostbite', 'Chilled enemies take +20% from all', s => { s.curse = { f: .2, d: 1.5 }; })],
+  },
+  hootle: {
+    names: ['Hootle', 'Owlbright', 'Nocturnox'], type: 'normal', cost: 180, unlock: 4, role: 'Sniper + seer', mode: 'strong',
+    dmg: 26, rate: .45, range: 5.0, atk: 'snipe', fx: { auraDetect: true },
+    blurb: 'Night owl sniper. Every creature near it can see Ghosts (but Normal hits can\'t touch them).',
+    a: [U('Talon Shot', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Hunter Eyes', '20% crits x3', s => { s.crit = { c: .2, m: 3 }; }),
+      U('Moonstrike', 'x2.2 damage, ignores armor', s => { s.dmg *= 2.2; s.shred = 99; })],
+    b: [U('Wide Gaze', '+1 range', s => { s.range += 1; }),
+      U('Silent Wings', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Owl Council', 'Nearby creatures +15% damage', s => { s.auraDmg = Math.max(s.auraDmg, .15); })],
+  },
+  haunthat: {
+    names: ['Haunthat', 'Hexbrim', 'Grimcrown'], type: 'ghost', cost: 150, unlock: 4, role: 'Debuff',
+    dmg: 6, rate: .9, range: 2.8, atk: 'proj', fx: { detect: true, curse: { f: .25, d: 3 } },
+    blurb: 'Haunted hat. Cursed enemies take +25% damage from everyone.',
+    a: [U('Deep Curse', 'Curse +40%', s => { s.curse = { f: .4, d: 3 }; }),
+      U('Curse Spread', 'Curses 3 enemies', s => { s.multi = Math.max(s.multi, 3); }),
+      U('Doom Brim', 'Curse +60%, 5 targets', s => { s.curse = { f: .6, d: 4 }; s.multi = 5; })],
+    b: [U('Spooky Reach', '+0.8 range', s => { s.range += .8; }),
+      U('Dread', 'Slows 25%', s => { s.slow = { f: .25, d: 1.5 }; }),
+      U('Grim Harvest', '+80% damage, kills +2 coins', s => { s.dmg *= 1.8; s.reap = 2; })],
+  },
+  kilnback: {
+    names: ['Kilnback', 'Furnashell', 'Magmantle'], type: 'fire', cost: 180, unlock: 5, role: 'Area',
+    dmg: 14, rate: .6, range: 2.0, atk: 'pulse', fx: { burn: { dps: 5, d: 2 } },
+    blurb: 'Tortoise with a kiln shell. Flame rings burn everything nearby.',
+    a: [U('Stoke', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Wide Flames', '+0.6 range', s => { s.range += .6; }),
+      U('Eruption', 'x2.2 damage, burn 20/s', s => { s.dmg *= 2.2; s.burn = { dps: 20, d: 2.5 }; })],
+    b: [U('Bellows', '+35% attack speed', s => { s.rate *= 1.35; }),
+      U('Heat Wave', 'Slows 20%', s => { s.slow = { f: .2, d: 1 }; }),
+      U('Forge Heart', 'x1.8 attack speed', s => { s.rate *= 1.8; })],
+  },
+  sporeball: {
+    names: ['Sporeball', 'Fungloom', 'Mycolossus'], type: 'poison', cost: 160, unlock: 5, role: 'Area poison',
+    dmg: 3, rate: .6, range: 2.3, atk: 'pulse', fx: { poison: { dps: 4, max: 4, d: 4 } },
+    blurb: 'Puffball mushroom. Poison clouds stack on everything nearby.',
+    a: [U('Thick Spores', '6 per stack', s => { s.poison.dps = 6; }),
+      U('Spore Burst', '+0.6 range', s => { s.range += .6; }),
+      U('Rot Bloom', '10 per stack, 6 stacks', s => { s.poison.dps = 10; s.poison.max = 6; })],
+    b: [U('Puff Puff', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Choking Cloud', 'Slows 20%', s => { s.slow = { f: .2, d: 1.5 }; }),
+      U('Decay', 'Poisoned enemies take +25% from all', s => { s.corrode = .25; })],
+  },
+  slingcrab: {
+    names: ['Slingcrab', 'Boulderclaw', 'Quarrion'], type: 'rock', cost: 200, unlock: 6, role: 'Artillery', mode: 'first',
+    dmg: 30, rate: .35, range: 4.5, atk: 'proj', fx: { splash: 1.4, pspd: 5, shred: 1 },
+    blurb: 'Crab with a catapult claw. Long range, big slow splashes.',
+    a: [U('Bigger Boulders', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Shrapnel', '+0.5 splash', s => { s.splash += .5; }),
+      U('Landslide', 'x2.2 damage, stuns', s => { s.dmg *= 2.2; s.stun = .5; })],
+    b: [U('Tension Spring', '+35% attack speed', s => { s.rate *= 1.35; }),
+      U('Spotter', '+1 range', s => { s.range += 1; }),
+      U('Barrage', 'Throws at 3 targets', s => { s.multi = Math.max(s.multi, 3); })],
+  },
+  rampram: {
+    names: ['Rampram', 'Batterhorn', 'Siegehorn'], type: 'fighting', cost: 170, unlock: 6, role: 'Knockback',
+    dmg: 20, rate: .6, range: 1.7, atk: 'melee', fx: { knock: { c: 1, d: 1.2 } },
+    blurb: 'Ram that headbutts enemies back down the path.',
+    a: [U('Hard Head', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Charge', 'Knocks back further', s => { s.knock = { c: 1, d: 2 }; }),
+      U('Siege Ram', 'x2 damage, hits all in range', s => { s.dmg *= 2; s.atk = 'pulse'; })],
+    b: [U('Stamina', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Daze', 'Stuns 0.6s', s => { s.stun = .6; }),
+      U('Iron Horn', '+0.6 range, ignores armor', s => { s.range += .6; s.shred = 99; })],
+  },
+  spikadillo: {
+    names: ['Spikadillo', 'Quillback', 'Terraspike'], type: 'ground', cost: 170, unlock: 6, role: 'Pierce',
+    dmg: 18, rate: .7, range: 3.4, atk: 'beam', fx: { shred: 2 },
+    blurb: 'Armadillo that fires spikes straight through rows of enemies.',
+    a: [U('Sharp Quills', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Spike Spray', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Terra Spear', 'x2.2 damage', s => { s.dmg *= 2.2; })],
+    b: [U('Long Quills', '+0.8 range', s => { s.range += .8; }),
+      U('Barbed', 'Slows 25%', s => { s.slow = { f: .25, d: 1.2 }; }),
+      U('Earth Rend', 'Cracks 6 armor, stuns', s => { s.shred = 6; s.stun = .3; })],
+  },
+  chronotl: {
+    names: ['Chronotl', 'Hourlotl', 'Eternotl'], type: 'psychic', cost: 190, unlock: 7, role: 'Time support',
+    dmg: 5, rate: .8, range: 2.6, atk: 'pulse', fx: { slow: { f: .3, d: 1 }, auraRate: .15 },
+    blurb: 'Clockwork axolotl. Slows time for enemies, speeds it up for friends.',
+    a: [U('Tick Tock', 'Slows 45%', s => { s.slow = { f: .45, d: 1.2 }; }),
+      U('Rewind', '15% chance to send enemies back', s => { s.confuse = { c: .15, d: 2 }; }),
+      U('Time Stop', '8% chance to freeze 2s', s => { s.root = { c: .08, d: 2 }; s.slow = { f: .55, d: 1.4 }; })],
+    b: [U('Haste', 'Nearby creatures +25% speed', s => { s.auraRate = .25; }),
+      U('Clairvoyance', 'Nearby creatures see Ghosts', s => { s.auraDetect = true; }),
+      U('Golden Hour', 'Nearby: +40% speed, +15% damage', s => { s.auraRate = .4; s.auraDmg = Math.max(s.auraDmg, .15); })],
+  },
+  roarling: {
+    names: ['Roarling', 'Thundroar', 'Calamaw'], type: 'dragon', cost: 230, unlock: 7, role: 'Area',
+    dmg: 26, rate: .45, range: 2.3, atk: 'pulse', fx: {},
+    blurb: 'Dragon pup whose roar hits everything around it.',
+    a: [U('Big Lungs', '+40% damage', s => { s.dmg *= 1.4; }),
+      U('Echo', '+0.6 range', s => { s.range += .6; }),
+      U('Calamity Roar', 'x2.2 damage, stuns', s => { s.dmg *= 2.2; s.stun = .4; })],
+    b: [U('Short Temper', '+40% attack speed', s => { s.rate *= 1.4; }),
+      U('Intimidate', 'Roared enemies take +20% from all', s => { s.curse = { f: .2, d: 2 }; }),
+      U('Rampage', 'x1.7 attack speed', s => { s.rate *= 1.7; })],
+  },
+
+  // ----- rare creatures: dropped by bosses (one per trainer). They use whichever of their two types hits harder. -----
+  briarboar: {
+    names: ['Briarboar', 'Thornhog', 'Brambleking'], type: 'grass', type2: 'poison', cost: 260, unlock: 99, rare: 'grovemaw', role: 'Rare · Pierce + poison',
+    dmg: 16, rate: 1.0, range: 3.0, atk: 'proj', fx: { pierce: 3, poison: { dps: 5, max: 4, d: 3 } },
+    blurb: 'Grass/Poison boar. Toxic thorns pierce and stack poison.',
+    a: [U('Toxic Thorns', '+40% damage', s => { s.dmg *= 1.4; }), U('Thicket', 'Pierce 6', s => { s.pierce = 6; }), U('Bramble Crown', 'x2 damage, 10 per stack', s => { s.dmg *= 2; s.poison.dps = 10; })],
+    b: [U('Charge', '+40% speed', s => { s.rate *= 1.4; }), U('Snare', 'Slows 30%', s => { s.slow = { f: .3, d: 1.5 }; }), U('Wild Hunt', '3 targets', s => { s.multi = 3; })],
+  },
+  crystalisk: {
+    names: ['Crystalisk', 'Gemmaw', 'Diamandrake'], type: 'rock', type2: 'ice', cost: 280, unlock: 99, rare: 'stonejaw', role: 'Rare · Artillery + freeze',
+    dmg: 28, rate: .55, range: 4.0, atk: 'proj', fx: { splash: 1.1, slow: { f: .35, d: 1.5 }, pspd: 6 },
+    blurb: 'Rock/Ice lizard. Frozen crystal shells that splash and chill.',
+    a: [U('Hard Gems', '+40% damage', s => { s.dmg *= 1.4; }), U('Shatter', '+0.5 splash', s => { s.splash += .5; }), U('Diamond Storm', 'x2.2 damage, 15% freeze', s => { s.dmg *= 2.2; s.root = { c: .15, d: 1 }; })],
+    b: [U('Quick Cut', '+40% speed', s => { s.rate *= 1.4; }), U('Prism Sight', 'Sees Ghosts, +1 range', s => { s.detect = true; s.range += 1; }), U('Twin Gems', '2 targets', s => { s.multi = 2; })],
+  },
+  aurorray: {
+    names: ['Aurorray', 'Glimmanta', 'Borealis'], type: 'ice', type2: 'flying', cost: 280, unlock: 99, rare: 'glacius', role: 'Rare · Sniper + chill', mode: 'strong',
+    dmg: 45, rate: .4, range: 5.5, atk: 'snipe', fx: { slow: { f: .5, d: 2 } },
+    blurb: 'Ice/Flying manta of the northern lights. Long-range freezing shots.',
+    a: [U('Polar Beam', '+40% damage', s => { s.dmg *= 1.4; }), U('Glint', '25% crits x2.5', s => { s.crit = { c: .25, m: 2.5 }; }), U('Aurora', 'x2.2 damage, pierce 4', s => { s.dmg *= 2.2; s.pierce = 4; })],
+    b: [U('Glide', '+40% speed', s => { s.rate *= 1.4; }), U('Sky Sight', 'Sees Ghosts', s => { s.detect = true; }), U('Snowfall', 'x1.8 speed', s => { s.rate *= 1.8; })],
+  },
+  wraithorn: {
+    names: ['Wraithorn', 'Specterlord', 'Eidolance'], type: 'ghost', type2: 'psychic', cost: 300, unlock: 99, rare: 'hollowking', role: 'Rare · Seer support',
+    dmg: 18, rate: .9, range: 3.2, atk: 'proj', fx: { detect: true, auraDetect: true, curse: { f: .2, d: 3 }, multi: 2 },
+    blurb: 'Ghost/Psychic knight. Gives Ghost-sight to everyone near it and curses foes.',
+    a: [U('Soul Lance', '+40% damage', s => { s.dmg *= 1.4; }), U('Phantom Host', '4 targets', s => { s.multi = 4; }), U('Eidolon', 'x2 damage, curse +40%', s => { s.dmg *= 2; s.curse = { f: .4, d: 3 }; })],
+    b: [U('Banner', 'Nearby +20% damage', s => { s.auraDmg = .2; }), U('Dread Aura', 'Slows 30%', s => { s.slow = { f: .3, d: 1.5 }; }), U('Spirit Legion', 'Nearby +30% speed', s => { s.auraRate = .3; })],
+  },
+  prismite: {
+    names: ['Prismite', 'Spectrafly', 'Lumidragon'], type: 'dragon', type2: 'electric', cost: 320, unlock: 99, rare: 'prismalith', role: 'Rare · Chain',
+    dmg: 24, rate: .8, range: 3.2, atk: 'chain', fx: { chain: 4 },
+    blurb: 'Dragon/Electric dragonfly. Prismatic lightning jumps between enemies.',
+    a: [U('Refract', '+40% damage', s => { s.dmg *= 1.4; }), U('Spectrum', 'Jumps to 7', s => { s.chain = 7; }), U('White Light', 'x2.2 damage', s => { s.dmg *= 2.2; })],
+    b: [U('Shimmer', '+40% speed', s => { s.rate *= 1.4; }), U('Dazzle', '20% paralyze', s => { s.root = { c: .2, d: .7 }; }), U('Overload', 'x1.7 speed, +0.6 range', s => { s.rate *= 1.7; s.range += .6; })],
+  },
+  cinderhorn: {
+    names: ['Cinderhorn', 'Obsidrhino', 'Volcanox'], type: 'fire', type2: 'rock', cost: 320, unlock: 99, rare: 'magmaw', role: 'Rare · Area + knockback',
+    dmg: 34, rate: .55, range: 2.2, atk: 'pulse', fx: { burn: { dps: 8, d: 2 }, knock: { c: .4, d: .8 } },
+    blurb: 'Fire/Rock rhino. Stomps the ground in burning shockwaves.',
+    a: [U('Molten Hide', '+40% damage', s => { s.dmg *= 1.4; }), U('Lava Stomp', 'Stuns', s => { s.stun = .4; }), U('Cataclysm', 'x2.2 damage, burn 24/s', s => { s.dmg *= 2.2; s.burn = { dps: 24, d: 2 }; })],
+    b: [U('Rumble', '+40% speed', s => { s.rate *= 1.4; }), U('Wide Quake', '+0.7 range', s => { s.range += .7; }), U('Obsidian', 'Ignores armor', s => { s.shred = 99; })],
+  },
+  tempestag: {
+    names: ['Tempestag', 'Stormbuck', 'Skyhart'], type: 'electric', type2: 'flying', cost: 320, unlock: 99, rare: 'stormcaller', role: 'Rare · Long chain',
+    dmg: 22, rate: .9, range: 4.2, atk: 'chain', fx: { chain: 3, antiair: 1.5 },
+    blurb: 'Electric/Flying stag. Storm antlers call long chains of lightning.',
+    a: [U('Antler Arc', '+40% damage', s => { s.dmg *= 1.4; }), U('Forked Bolt', 'Jumps to 6', s => { s.chain = 6; }), U('Sky Judgement', 'x2.2 damage', s => { s.dmg *= 2.2; })],
+    b: [U('Gallop', '+40% speed', s => { s.rate *= 1.4; }), U('Thunderclap', '20% paralyze', s => { s.root = { c: .2, d: .7 }; }), U('Storm Crown', 'x1.7 speed', s => { s.rate *= 1.7; })],
+  },
+
+  // ----- mythic creatures: earned by clearing a level without losing a single life (in this order) -----
+  luckit: {
+    names: ['Luckit', 'Fortunyan', 'Jackpaw'], type: 'normal', cost: 200, unlock: 99, rare: 'flawless', role: 'Mythic · Economy',
+    dmg: 10, rate: 1.2, range: 2.8, atk: 'proj', fx: { bounty: 40, auraDmg: .1, reap: 1 },
+    blurb: 'Golden lucky cat. +40 coins each wave for its trainer, +1 coin per KO for everyone.',
+    a: [U('Lucky Streak', '+60 coins/wave', s => { s.bounty += 60; }), U('Golden Paw', 'KOs +2 more coins', s => { s.reap += 2; }), U('Jackpot', '+150 coins/wave', s => { s.bounty += 150; })],
+    b: [U('Charm', 'Nearby +20% damage', s => { s.auraDmg = .2; }), U('Beckon', 'Nearby +25% speed', s => { s.auraRate = .25; }), U('Fortune Aura', 'Nearby +35% dmg & speed', s => { s.auraDmg = .35; s.auraRate = .35; })],
+  },
+  starmote: {
+    names: ['Starmote', 'Nebulynx', 'Cosmeon'], type: 'psychic', type2: 'dragon', cost: 300, unlock: 99, rare: 'flawless', role: 'Mythic · Star sniper', mode: 'strong',
+    dmg: 60, rate: .45, range: 6.0, atk: 'snipe', fx: { detect: true, splash: .8 },
+    blurb: 'Psychic/Dragon star spirit. Falling-star shots from across the map.',
+    a: [U('Stardust', '+40% damage', s => { s.dmg *= 1.4; }), U('Comet', '+0.6 splash', s => { s.splash += .6; }), U('Supernova', 'x2.5 damage', s => { s.dmg *= 2.5; })],
+    b: [U('Orbit', '+40% speed', s => { s.rate *= 1.4; }), U('Gravity', 'Slows 35%', s => { s.slow = { f: .35, d: 1.5 }; }), U('Meteor Shower', '3 targets', s => { s.multi = 3; })],
+  },
+  eclipsa: {
+    names: ['Eclipsa', 'Umbrasol', 'Totality'], type: 'ghost', type2: 'fire', cost: 320, unlock: 99, rare: 'flawless', role: 'Mythic · Eclipse area',
+    dmg: 30, rate: .6, range: 2.8, atk: 'pulse', fx: { detect: true, burn: { dps: 10, d: 2 }, curse: { f: .2, d: 2 } },
+    blurb: 'Ghost/Fire eclipse spirit. Waves of black fire curse and burn everything near it.',
+    a: [U('Corona', '+40% damage', s => { s.dmg *= 1.4; }), U('Penumbra', '+0.6 range', s => { s.range += .6; }), U('Totality', 'x2.2 damage, burn 30/s', s => { s.dmg *= 2.2; s.burn = { dps: 30, d: 2 }; })],
+    b: [U('Dark Sun', '+40% speed', s => { s.rate *= 1.4; }), U('Umbra', 'Slows 30%', s => { s.slow = { f: .3, d: 1.2 }; }), U('Night Fall', 'Curse +45%', s => { s.curse = { f: .45, d: 3 }; })],
+  },
 };
+// role labels for the first fifteen (the rest set role above)
+Object.assign(SPECIES.plumpkit, { role: 'Support' }); Object.assign(SPECIES.wickit, { role: 'Burn' });
+Object.assign(SPECIES.tidepup, { role: 'Splash' }); Object.assign(SPECIES.thornut, { role: 'Pierce' });
+Object.assign(SPECIES.ampule, { role: 'Chain' }); Object.assign(SPECIES.pebblin, { role: 'Splash + armor crack' });
+Object.assign(SPECIES.beetlet, { role: 'Rapid' }); Object.assign(SPECIES.kitefin, { role: 'Long range anti-air' });
+Object.assign(SPECIES.frostbun, { role: 'Slow' }); Object.assign(SPECIES.knuckub, { role: 'Melee' });
+Object.assign(SPECIES.toxitad, { role: 'Poison' }); Object.assign(SPECIES.mindle, { role: 'Seer + confuse' });
+Object.assign(SPECIES.moundle, { role: 'Area quake' }); Object.assign(SPECIES.wispurr, { role: 'Seer' });
+Object.assign(SPECIES.wyrmlet, { role: 'Beam' });
 export const SPECIES_ORDER = Object.keys(SPECIES);
+export const MYTHIC_ORDER = ['luckit', 'starmote', 'eclipsa'];
+export const rangeClass = r => r < 2.2 ? 'short' : r < 3.1 ? 'medium' : r < 4.6 ? 'long' : 'very long';
 export const upCost = (sp, tier) => Math.round(SPECIES[sp].cost * [0.6, 1.3, 3.2][tier] / 5) * 5;
 export const LENS_COST = 100;
 export const MAX_LVL = 15;
@@ -227,7 +468,7 @@ export const stageOf = lv => lv >= 12 ? 3 : lv >= 6 ? 2 : 1;
 export function baseStats(t) {
   const sp = SPECIES[t.sp];
   const s = {
-    type: sp.type, atk: sp.atk, dmg: sp.dmg, rate: sp.rate, range: sp.range,
+    type: sp.type, type2: sp.type2 || null, pspd: 9, curse: null, atk: sp.atk, dmg: sp.dmg, rate: sp.rate, range: sp.range,
     splash: 0, pierce: 1, multi: 1, chain: 0, burn: null, poison: null, slow: null, root: null, stun: 0,
     knock: null, crit: null, shred: 0, detect: false, auraRate: 0, auraDmg: 0, auraDetect: false, bounty: 0,
     antiair: 1, noAir: false, confuse: null, tsunami: 0, future: 0, corrode: 0, hex: 0, reap: 0,
@@ -268,16 +509,25 @@ export const ENEMY = {
   dragon: { hp: 2.2, spd: .8, art: 'fish', name: 'Wild Drakeling' },
 };
 export const BOSSES = {
-  grovemaw: { name: 'Grovemaw', types: ['grass'], hp: 12, spd: .55, art: 'sprout', regen: .004, lives: 99, reward: 120,
+  grovemaw: { name: 'Grovemaw', types: ['grass'], hp: 8, spd: .55, art: 'sprout', regen: .004, lives: 99, reward: 120,
     desc: 'Regrows 0.4% HP per second.' },
-  stonejaw: { name: 'Stonejaw', types: ['rock', 'ground'], hp: 14, spd: .5, art: 'golem', armor: 6, lives: 99, reward: 150,
+  stonejaw: { name: 'Stonejaw', types: ['rock', 'ground'], hp: 16, spd: .5, art: 'golem', armor: 6, lives: 99, reward: 150,
     desc: 'Rock/Ground. Heavy armor. Water and Grass hit it x4.' },
-  glacius: { name: 'Glacius', types: ['ice', 'flying'], hp: 12, spd: .6, art: 'bird', air: true, noSlow: true, freezeTowers: 7, lives: 99, reward: 180,
+  glacius: { name: 'Glacius', types: ['ice', 'flying'], hp: 9.6, spd: .6, art: 'bird', air: true, noSlow: true, freezeTowers: 7, lives: 99, reward: 180,
     desc: 'Ice/Flying. Every 7s it freezes creatures near it. Rock hits it x4.' },
-  hollowking: { name: 'Hollow King', types: ['ghost', 'poison'], hp: 8, spd: .5, art: 'spirit', hidden: true, summon: 6, lives: 99, reward: 200,
+  hollowking: { name: 'Hollow King', types: ['ghost', 'poison'], hp: 7, spd: .5, art: 'spirit', hidden: true, summon: 6, lives: 99, reward: 200,
     desc: 'Ghost/Poison. Invisible without Ghost-sight. Summons wisps.' },
-  prismalith: { name: 'Prismalith', types: ['dragon'], hp: 13, spd: .45, art: 'fish', shift: ['fire', 'water', 'grass', 'electric', 'dragon'], lives: 99, reward: 300,
+  prismalith: { name: 'Prismalith', types: ['dragon'], hp: 11, spd: .45, art: 'fish', shift: ['fire', 'water', 'grass', 'electric', 'dragon'], lives: 99, reward: 300,
     desc: 'Changes type every 20% HP: Fire, Water, Grass, Electric, then Dragon.' },
+  magmaw: { name: 'Magmaw', types: ['fire', 'ground'], hp: 7, spd: .5, art: 'golem', armor: 4, noSlow: true, freezeTowers: 8, lives: 99, reward: 320,
+    desc: 'Fire/Ground. Armored. Every 8s it erupts and stuns nearby creatures. Water hits it x4.' },
+  stormcaller: { name: 'Stormcaller', types: ['electric', 'flying'], hp: 5.5, spd: .7, art: 'bird', air: true, shield: 8, lives: 99, reward: 340,
+    desc: 'Electric/Flying. Every 8s it raises a 2s shield that blocks all damage. Ice and Rock hit it x2.' },
+  chimerex: { name: 'Chimerex', types: ['normal', 'dragon'], hp: 7, spd: .45, art: 'critter', split: ['chimflare', 'chimtide', 'chimbloom'], lives: 99, reward: 400,
+    desc: 'Normal/Dragon. When beaten it splits into three heads: Fire, Water and Grass.' },
+  chimflare: { name: 'Flare Head', types: ['fire'], hp: 5, spd: .7, art: 'critter', lives: 99, reward: 100, mini: true, desc: '' },
+  chimtide: { name: 'Tide Head', types: ['water'], hp: 5, spd: .7, art: 'fish', lives: 99, reward: 100, mini: true, desc: '' },
+  chimbloom: { name: 'Bloom Head', types: ['grass'], hp: 5, spd: .7, art: 'sprout', lives: 99, reward: 100, mini: true, desc: '' },
 };
 
 // ---------- levels ----------
@@ -301,7 +551,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Rocky Pass', theme: 'rocky', base: 64, start: 300, unlocks: ['pebblin', 'beetlet', 'kitefin'],
+    name: 'Rocky Pass', theme: 'rocky', base: 120, start: 300, unlocks: ['pebblin', 'beetlet', 'kitefin'],
     path: [[-1, 6], [3, 6], [3, 1], [9, 1], [9, 11], [14, 11], [14, 4], [19, 4], [19, 8], [22, 8]],
     water: [[5, 8, 2, 3]], trees: .05, rocks: .08,
     waves: [
@@ -318,7 +568,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Frozen Lake', theme: 'snow', base: 130, start: 340, unlocks: ['frostbun', 'knuckub', 'toxitad'],
+    name: 'Frozen Lake', theme: 'snow', base: 182, start: 340, unlocks: ['frostbun', 'knuckub', 'toxitad'],
     path: [[-1, 1], [6, 1], [6, 10], [15, 10], [15, 2], [19, 2], [19, 11], [22, 11]],
     water: [[8, 3, 6, 6]], trees: .05,
     waves: [
@@ -335,7 +585,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Haunted Woods', theme: 'haunted', base: 140, start: 380, unlocks: ['mindle', 'moundle', 'wispurr'],
+    name: 'Haunted Woods', theme: 'haunted', base: 185, start: 380, unlocks: ['mindle', 'moundle', 'wispurr'],
     path: [[-1, 11], [4, 11], [4, 2], [8, 2], [8, 8], [12, 8], [12, 1], [17, 1], [17, 11], [20, 11], [20, 4], [22, 4]],
     water: [[14, 4, 2, 3]], trees: .2,
     waves: [
@@ -354,7 +604,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: "Dragon's Spire", theme: 'spire', base: 260, start: 420, unlocks: ['wyrmlet'],
+    name: "Dragon's Spire", theme: 'spire', base: 380, start: 420, unlocks: ['wyrmlet'],
     path: [[-1, 3], [8, 3], [8, 9], [3, 9], [3, 11], [13, 11], [13, 1], [18, 1], [18, 8], [22, 8]],
     water: [[15, 10, 4, 2]], trees: .06, rocks: .06,
     waves: [
@@ -372,7 +622,71 @@ export const LEVELS = [
       [g('prismalith', 1, 1), g('dragon', 10, 1.2, 4)],
     ],
   },
+  {
+    name: 'Volcanic Rift', theme: 'volcano', base: 430, start: 460,
+    path: [[-1, 9], [4, 9], [4, 2], [10, 2], [10, 10], [16, 10], [16, 3], [22, 3]],
+    lava: [[12, 4, 3, 4], [0, 1, 3, 2], [18, 8, 3, 3]], rocks: .1, trees: .02,
+    waves: [
+      [g('fire', 16, .5)],
+      [g('rock', 12, .8), g('ground', 8, .9, 3)],
+      [g('dragon', 8, 1.0)],
+      [g('fighting', 14, .6), g('fire', 10, .6, 3)],
+      [g('ground', 14, .6), g('electric', 14, .4, 2)],
+      [g('poison', 14, .6), g('bug', 24, .3, 2)],
+      [g('rock', 14, .7), g('dragon', 8, 1.0, 3)],
+      [g('fire', 18, .4), g('ghost', 12, .6, 3)],
+      [g('ground', 16, .5), g('fighting', 14, .5, 2), g('rock', 10, .7, 5)],
+      [g('magmaw', 1, 1), g('fire', 14, .6, 3), g('rock', 8, .9, 6)],
+    ],
+  },
+  {
+    name: 'Storm Peaks', theme: 'storm', base: 340, start: 500,
+    paths: [
+      [[-1, 2], [7, 2], [7, 6], [14, 6], [14, 2], [22, 2]],
+      [[-1, 10], [10, 10], [10, 6], [14, 6], [14, 2], [22, 2]],
+    ],
+    water: [[16, 8, 4, 3], [2, 5, 3, 2]], trees: .05, rocks: .05,
+    waves: [
+      [g('flying', 16, .5)],
+      [g('electric', 18, .35), g('water', 12, .6, 2)],
+      [g('ice', 14, .6), g('flying', 12, .6, 2)],
+      [g('psychic', 14, .6), g('ghost', 12, .6, 3)],
+      [g('water', 18, .4), g('electric', 14, .4, 2)],
+      [g('dragon', 10, .9), g('flying', 14, .5, 3)],
+      [g('ice', 16, .5), g('rock', 10, .8, 3)],
+      [g('normal', 30, .25), g('fighting', 12, .6, 3)],
+      [g('flying', 20, .35), g('electric', 20, .3, 2)],
+      [g('dragon', 12, .8), g('psychic', 14, .5, 2), g('ghost', 14, .5, 5)],
+      [g('stormcaller', 1, 1), g('flying', 16, .5, 3), g('electric', 12, .5, 6)],
+    ],
+  },
+  {
+    name: 'The Last Bastion', theme: 'bastion', base: 330, start: 540,
+    paths: [
+      [[-1, 1], [5, 1], [5, 5], [12, 5], [12, 1], [18, 1], [18, 6], [22, 6]],
+      [[-1, 11], [5, 11], [5, 8], [12, 8], [12, 11], [18, 11], [18, 6], [22, 6]],
+    ],
+    water: [[7, 6, 4, 2]], trees: .05, rocks: .05,
+    waves: [
+      [g('normal', 24, .35), g('bug', 30, .2, 2)],
+      [g('fire', 16, .5), g('water', 16, .5, 2), g('grass', 16, .5, 4)],
+      [g('ghost', 18, .5), g('psychic', 14, .5, 3)],
+      [g('rock', 14, .6), g('ground', 14, .6, 2), g('fighting', 12, .6, 4)],
+      [g('flying', 18, .4), g('electric', 18, .35, 2), g('ice', 14, .5, 4)],
+      [g('dragon', 14, .7), g('poison', 16, .5, 3)],
+      [g('bug', 40, .2), g('grass', 16, .5, 3)],
+      [g('fighting', 16, .5), g('normal', 24, .3, 2), g('ghost', 14, .5, 4)],
+      [g('water', 18, .4), g('fire', 18, .4, 2), g('electric', 16, .35, 4)],
+      [g('dragon', 18, .6), g('ice', 16, .45, 3)],
+      [g('ghost', 10, .5), g('rock', 10, .6, 1), g('flying', 10, .5, 2), g('psychic', 10, .5, 3), g('dragon', 10, .7, 4)],
+      [g('chimerex', 1, 1), g('dragon', 10, 1.0, 3), g('ghost', 12, .6, 6)],
+    ],
+  },
 ];
+// every level's new creatures, from the species list
+LEVELS.forEach((L, i) => { L.unlocks = SPECIES_ORDER.filter(s => SPECIES[s].unlock === i + 1); });
+// which boss drops which rare creature
+export const BOSS_DROP = Object.fromEntries(SPECIES_ORDER.filter(s => SPECIES[s].rare && SPECIES[s].rare !== 'flawless').map(s => [SPECIES[s].rare, s]));
 
 export const START_LIVES = 40;
 export const playerHpScale = n => 0.15 + 0.85 * n; // HP grows with players (each brings their own coins)

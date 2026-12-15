@@ -8,10 +8,10 @@ export const bossOf = li => D.LEVELS[li].waves.at(-1)[0].k;
 const boxCache = {};
 export function resetCache() { for (const k in boxCache) delete boxCache[k]; }
 export function boxesAt(li, n, s, strat) {
-  const key = strat + n + ':' + s; const c = boxCache[key] || (boxCache[key] = [null]);
+  const key = strat + n + ':' + s; const c = boxCache[key] || (boxCache[key] = [{ boxes: null, rare: [] }]);
   for (let l = c.length - 1; l < li; l++) {
-    let r; for (let t = 0; t < 3; t++) { r = runLevel(l, strat, n, 1000 + s * 17 + l * 101 + t * 7, c[l]); if (r.won) break; }
-    c[l + 1] = r.boxes;
+    let r; for (let t = 0; t < 3; t++) { r = runLevel(l, strat, n, 1000 + s * 17 + l * 101 + t * 7, c[l].boxes, c[l].rare); if (r.won) break; }
+    c[l + 1] = { boxes: r.boxes, rare: r.rare };
   }
   return c[li];
 }
@@ -21,7 +21,7 @@ export function tune(li, bases, bossHps, seeds = 6, strats = ['se', 'neutral', '
     D.LEVELS[li].base = base; D.BOSSES[bossOf(li)].hp = bh; let line = `b${base} boss${bh}`;
     for (const strat of strats) for (const n of ns) {
       const sd = n > 1 ? Math.ceil(seeds / 2) : seeds; let won = 0, lost = 0;
-      for (let s = 1; s <= sd; s++) { const r = runLevel(li, strat, n, 5000 + s * 31, boxesAt(li, n, s, strat)); if (r.won) won++; lost += r.lost; }
+      for (let s = 1; s <= sd; s++) { const st = boxesAt(li, n, s, strat); const r = runLevel(li, strat, n, 5000 + s * 31, st.boxes, st.rare); if (r.won) won++; lost += r.lost; }
       line += ` | ${strat.slice(0, 3)}${n} ${(won / sd).toFixed(2)},${(lost / sd).toFixed(0)}`;
     }
     out.push(line);

@@ -4,12 +4,12 @@ import * as D from './data.js';
 import { Game, mulberry32 } from './sim.js';
 import { botTick } from './bot.js';
 
-export function runLevel(li, strat, n, seed, startBoxes) {
+export function runLevel(li, strat, n, seed, startBoxes, startRare) {
   const rng = mulberry32(seed);
   const g = new Game({ auth: true, rng, fx: false });
   const strats = Array.isArray(strat) ? strat : new Array(n).fill(strat);
   for (let i = 0; i < n; i++) { g.addPlayer('p' + i, 'bot' + i); g.players['p' + i].box = JSON.parse(JSON.stringify(startBoxes ? startBoxes[i] || [] : [])); }
-  g.brief(li); g.begin();
+  g.rare = (startRare || []).slice(); g.brief(li); g.begin();
   const dt = 1 / 30; let tick = 0;
   while (g.phase === 'play' && g.time < 3000) {
     if (tick++ % 15 === 0) for (let i = 0; i < n; i++) botTick(g, 'p' + i, strats[i], rng);
@@ -19,18 +19,18 @@ export function runLevel(li, strat, n, seed, startBoxes) {
   const won = g.phase === 'won' || g.phase === 'victory';
   // creatures to carry on: box (after a win) plus whatever is still on the field (after a loss)
   const boxes = Object.values(g.players).map(p => p.box.concat(g.towers.filter(t => t.owner === p.id).map(t => ({ sp: t.sp, lvl: t.lvl, xp: t.xp, lens: t.lens }))));
-  return { won, lost: D.START_LIVES - Math.max(0, g.lives), waveLeaks: g.stats.waveLeaks, reach: g.stats.reach, boxes, time: g.time };
+  return { won, lost: D.START_LIVES - Math.max(0, g.lives), waveLeaks: g.stats.waveLeaks, reach: g.stats.reach, boxes, rare: g.rare.slice(), time: g.time };
 }
 
 // Campaign: carries creature boxes between levels; a failed level is retried (max 2 retries) with the same boxes.
 export function campaign(strat, n, seed) {
-  let boxes = null; const out = [];
+  let boxes = null, rare = []; const out = [];
   for (let li = 0; li < D.LEVELS.length; li++) {
     let r, tries = 0;
-    do { r = runLevel(li, strat, n, seed * 31 + li * 7 + tries * 1013, boxes); tries++; } while (!r.won && tries < 3);
-    out.push({ li, won: r.won, tries, lost: r.lost, waveLeaks: r.waveLeaks, reach: r.reach });
+    do { r = runLevel(li, strat, n, seed * 31 + li * 7 + tries * 1013, boxes, rare); tries++; } while (!r.won && tries < 3);
+    out.push({ li, won: r.won, tries, lost: r.lost, rare: r.rare.length, waveLeaks: r.waveLeaks, reach: r.reach });
     if (!r.won) break;
-    boxes = r.boxes;
+    boxes = r.boxes; rare = r.rare;
   }
   return out;
 }

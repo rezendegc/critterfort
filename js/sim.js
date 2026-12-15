@@ -7,34 +7,46 @@ export function mulberry32(a) {
   return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 }
 
-// Tiles: 0 grass, 1 path, 2 water, 3 tree, 4 rock
+// Tiles: 0 grass, 1 path, 2 water, 3 tree, 4 rock, 5 lava
 export function buildMap(li) {
   const L = D.LEVELS[li];
   const grid = Array.from({ length: D.ROWS }, () => new Array(D.COLS).fill(0));
-  const pts = L.path.map(([c, r]) => ({ x: c + .5, y: r + .5 }));
-  for (let i = 0; i < L.path.length - 1; i++) {
-    let [c0, r0] = L.path[i]; const [c1, r1] = L.path[i + 1];
-    const dc = Math.sign(c1 - c0), dr = Math.sign(r1 - r0);
-    while (true) {
-      if (c0 >= 0 && c0 < D.COLS && r0 >= 0 && r0 < D.ROWS) grid[r0][c0] = 1;
-      if (c0 === c1 && r0 === r1) break; c0 += dc; r0 += dr;
+  const routes = [];
+  for (const path of L.paths || [L.path]) {
+    const pts = path.map(([c, r]) => ({ x: c + .5, y: r + .5 }));
+    for (let i = 0; i < path.length - 1; i++) {
+      let [c0, r0] = path[i]; const [c1, r1] = path[i + 1];
+      const dc = Math.sign(c1 - c0), dr = Math.sign(r1 - r0);
+      while (true) {
+        if (c0 >= 0 && c0 < D.COLS && r0 >= 0 && r0 < D.ROWS) grid[r0][c0] = 1;
+        if (c0 === c1 && r0 === r1) break; c0 += dc; r0 += dr;
+      }
     }
+    const seg = []; let len = 0;
+    for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; const l = Math.hypot(b.x - a.x, b.y - a.y); seg.push({ a, b, l, s: len }); len += l; }
+    routes.push({ pts, seg, len });
   }
-  for (const [c, r, w, h] of L.water || []) for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y] && grid[y][x] === 0) grid[y][x] = 2;
+  const fill = (rects, v) => { for (const [c, r, w, h] of rects || []) for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y] && grid[y][x] === 0) grid[y][x] = v; };
+  fill(L.water, 2); fill(L.lava, 5);
   const rnd = mulberry32(li * 7919 + 13);
   for (let y = 0; y < D.ROWS; y++) for (let x = 0; x < D.COLS; x++) {
     if (grid[y][x] !== 0) continue;
     const v = rnd();
     if (v < (L.trees || 0)) grid[y][x] = 3; else if (v < (L.trees || 0) + (L.rocks || 0)) grid[y][x] = 4;
   }
-  const seg = []; let len = 0;
-  for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; const l = Math.hypot(b.x - a.x, b.y - a.y); seg.push({ a, b, l, s: len }); len += l; }
-  return { grid, pts, seg, len, li };
+  return { grid, routes, pts: routes[0].pts, seg: routes[0].seg, len: routes[0].len, li };
 }
-export function posAt(map, d) {
-  if (d <= 0) return { x: map.pts[0].x, y: map.pts[0].y, dx: 1 };
-  for (const s of map.seg) if (d <= s.s + s.l) { const f = (d - s.s) / s.l; return { x: s.a.x + (s.b.x - s.a.x) * f, y: s.a.y + (s.b.y - s.a.y) * f, dx: Math.sign(s.b.x - s.a.x) }; }
-  const p = map.pts[map.pts.length - 1]; return { x: p.x, y: p.y, dx: 1 };
+export function posAt(map, d, ri = 0) {
+  const R = map.routes[ri] || map.routes[0];
+  if (d <= 0) return { x: R.pts[0].x, y: R.pts[0].y, dx: 1 };
+  for (const s of R.seg) if (d <= s.s + s.l) { const f = (d - s.s) / s.l; return { x: s.a.x + (s.b.x - s.a.x) * f, y: s.a.y + (s.b.y - s.a.y) * f, dx: Math.sign(s.b.x - s.a.x) }; }
+  const p = R.pts[R.pts.length - 1]; return { x: p.x, y: p.y, dx: 1 };
+}
+const routeLen = (map, ri) => (map.routes[ri] || map.routes[0]).len;
+// Dual-type creatures attack with whichever of their types hits harder.
+export function atkType(S, types) {
+  if (S.type2 && D.eff(S.type2, types) > D.eff(S.type, types)) return S.type2;
+  return S.type;
 }
 
 const COLORS = ['#ff5a5a', '#4aa8ff', '#ffd23a', '#5ad16a'];
@@ -44,7 +56,7 @@ export class Game {
     this.auth = auth; this.rnd = rng; this.wantFx = fx;
     this.players = {}; this.towers = []; this.enemies = []; this.projs = []; this.fx = []; this.queue = [];
     this.phase = 'lobby'; this.level = 0; this.waveIdx = 0; this.lives = D.START_LIVES; this.time = 0;
-    this.nextId = 1; this.speed = 1; this.auto = false; this.map = buildMap(0);
+    this.nextId = 1; this.speed = 1; this.auto = false; this.map = buildMap(0); this.rare = []; this.rareStart = []; this.spawnN = 0;
     this.events = []; // for host: things to tell clients (sounds etc.)
     this.stats = { leaks: [], kills: 0 };
   }
@@ -62,22 +74,29 @@ export class Game {
     this.recalc();
   }
   get nPlayers() { return Math.max(1, Object.keys(this.players).length); }
-  unlocked(sp) { return D.SPECIES[sp].unlock <= this.level + 1; }
+  unlocked(sp) { return D.SPECIES[sp].unlock <= this.level + 1 || this.rare.includes(sp); }
+  // a rare/mythic creature: at most one per trainer (on the field or in the box)
+  ownsRare(pid, sp) { const p = this.players[pid]; return this.towers.some(t => t.owner === pid && t.sp === sp) || (p && p.box.some(b => b.sp === sp)); }
 
   // ----- level flow -----
   brief(li) {
     this.level = li; this.phase = 'brief'; this.map = buildMap(li);
     this.towers = []; this.enemies = []; this.projs = []; this.queue = []; this.waveIdx = 0;
-    this.lives = D.START_LIVES; this.time = 0;
+    this.lives = D.START_LIVES; this.time = 0; this.spawnN = 0;
+    this.rareStart = this.rare.slice();
     for (const p of Object.values(this.players)) { p.ready = false; p.boxStart = JSON.parse(JSON.stringify(p.box)); }
   }
+  newRun() { this.rare = []; for (const p of Object.values(this.players)) p.box = []; this.brief(0); }
+  unlockRare(sp, how) { if (!sp || this.rare.includes(sp)) return; this.rare.push(sp); this.ev(how + ':' + sp); }
   begin() {
     const L = D.LEVELS[this.level];
     for (const p of Object.values(this.players)) p.money = L.start;
     this.phase = 'play'; this.paid = new Set(); this.stats = { leaks: [], kills: 0, waveLeaks: [], reach: [] };
   }
-  retry() { for (const p of Object.values(this.players)) p.box = JSON.parse(JSON.stringify(p.boxStart)); this.brief(this.level); }
+  retry() { for (const p of Object.values(this.players)) p.box = JSON.parse(JSON.stringify(p.boxStart)); this.rare = this.rareStart.slice(); this.brief(this.level); }
   finishLevel() {
+    // a flawless level (no lives lost) earns the next mythic creature
+    if (this.lives >= D.START_LIVES && this.level >= 2) this.unlockRare(D.MYTHIC_ORDER.find(s => !this.rare.includes(s)), 'mythic');
     // creatures go back in their trainer's box; they keep level and XP, held upgrades are dropped
     for (const t of this.towers) { const p = this.players[t.owner]; if (p) p.box.push({ sp: t.sp, lvl: t.lvl, xp: t.xp, lens: t.lens }); }
     this.towers = [];
@@ -115,12 +134,13 @@ export class Game {
         let sp = m.sp, fromBox = null;
         if (m.box != null) { fromBox = p.box[m.box]; if (!fromBox) return false; sp = fromBox.sp; }
         if (!D.SPECIES[sp] || (!fromBox && !this.unlocked(sp))) return false;
+        if (!fromBox && D.SPECIES[sp].rare && this.ownsRare(pid, sp)) return false;
         if (!this.tileFree(m.c, m.r, sp)) return false;
         const cost = fromBox ? 0 : D.SPECIES[sp].cost;
         if (p.money < cost) return false;
         p.money -= cost;
         if (fromBox) p.box.splice(m.box, 1);
-        const t = { id: this.nextId++, sp, owner: pid, c: m.c, r: m.r, x: m.c + .5, y: m.r + .5, lvl: fromBox ? fromBox.lvl : 1, xp: fromBox ? fromBox.xp : 0, a: 0, b: 0, lens: fromBox ? !!fromBox.lens : false, mode: 'smart', spent: cost, kills: 0, dmg: 0, cd: 0 };
+        const t = { id: this.nextId++, sp, owner: pid, c: m.c, r: m.r, x: m.c + .5, y: m.r + .5, lvl: fromBox ? fromBox.lvl : 1, xp: fromBox ? fromBox.xp : 0, a: 0, b: 0, lens: fromBox ? !!fromBox.lens : false, mode: D.SPECIES[sp].mode || 'smart', spent: cost, kills: 0, dmg: 0, cd: 0 };
         this.towers.push(t); this.recalc(); this.ev('place');
         return true;
       }
@@ -187,7 +207,7 @@ export class Game {
   }
 
   // ----- enemies -----
-  spawn(k, w, dist = 0) {
+  spawn(k, w, dist = 0, route = null) {
     const boss = D.BOSSES[k], def = boss || D.ENEMY[k];
     const hp = D.waveHp(this.level, w) * D.playerHpScale(this.nPlayers) * def.hp;
     const e = {
@@ -196,9 +216,10 @@ export class Game {
       regen: def.regen || 0, noSlow: !!def.noSlow, noBurn: !!def.noBurn, noPoison: !!def.noPoison,
       blink: def.blink || 0, bt: def.blink || 0, lives: boss ? boss.lives : 0, reward: boss ? boss.reward : 0,
       slowF: 0, slowT: 0, rootT: 0, burn: null, psn: null, corrode: 0, x: 0, y: 0, dx: 1,
-      ft: boss && boss.freezeTowers || 0, st: boss && boss.summon || 0,
+      ft: boss && boss.freezeTowers || 0, st: boss && boss.summon || 0, sh: boss && boss.shield || 0, shOn: 0, curseF: 0, curseT: 0,
+      route: route != null ? route : boss ? 0 : (this.spawnN++ % this.map.routes.length),
     };
-    const p = posAt(this.map, dist); e.x = p.x; e.y = p.y;
+    const p = posAt(this.map, dist, e.route); e.x = p.x; e.y = p.y;
     this.enemies.push(e); return e;
   }
 
@@ -213,12 +234,15 @@ export class Game {
       if (e.dead) continue;
       let v = e.spd;
       if (e.revealT > 0) e.revealT -= dt;
+      if (e.curseT > 0) e.curseT -= dt;
+      if (e.shOn > 0) e.shOn -= dt;
       if (e.rootT > 0) { e.rootT -= dt; v = 0; }
       else if (e.slowT > 0) { e.slowT -= dt; v *= 1 - (e.boss ? e.slowF * .5 : e.slowF); }
       e.dist += v * dt;
       if (e.blink && this.auth) { e.bt -= dt; if (e.bt <= 0) { e.bt = e.blink; e.dist += 1.3; this.addFx('blink', e.x, e.y); } }
-      const p = posAt(this.map, e.dist); e.x = p.x; e.y = p.y; if (p.dx) e.dx = p.dx;
+      const p = posAt(this.map, e.dist, e.route); e.x = p.x; e.y = p.y; if (p.dx) e.dx = p.dx;
       if (!this.auth) continue;
+      if (e.sh && e.shOn <= 0) { e.shT = (e.shT ?? e.sh) - dt; if (e.shT <= 0) { e.shT = e.sh; e.shOn = 2; this.ev('shield'); } }
       if (e.regen) e.hp = Math.min(e.max, e.hp + e.max * e.regen * dt);
       if (e.burn) { e.burn.t -= dt; this.dot(e, e.burn.dps * dt, e.burn.src, 'fire'); if (e.burn && e.burn.t <= 0) e.burn = null; }
       if (e.psn && !e.dead) { e.psn.t -= dt; this.dot(e, e.psn.dps * e.psn.n * dt, e.psn.src, 'poison'); if (e.psn && e.psn.t <= 0) { e.psn = null; e.corrode = 0; } }
@@ -226,7 +250,7 @@ export class Game {
       if (B && B.shift) { const i = Math.min(B.shift.length - 1, Math.floor((1 - e.hp / e.max) * B.shift.length)); if (e.types[0] !== B.shift[i]) { e.types = [B.shift[i]]; this.addFx('shift', e.x, e.y); this.ev('shift'); } }
       if (e.ft) { e.ft -= dt; if (e.ft <= 0) { e.ft = B.freezeTowers; for (const t of this.towers) if (Math.hypot(t.x - e.x, t.y - e.y) < 2.6) { t.frozen = 2.5; } this.addFx('freeze', e.x, e.y); this.ev('freeze'); } }
       if (e.st) { e.st -= dt; if (e.st <= 0) { e.st = B.summon; for (let i = 0; i < 2; i++) this.spawn('ghost', e.w, Math.max(0, e.dist - .3 - i * .4)); } }
-      if (e.dist >= this.map.len && !e.dead) {
+      if (e.dist >= routeLen(this.map, e.route) && !e.dead) {
         e.dead = true; const c = D.leakCost(e); this.lives -= c;
         this.stats.leaks.push(c); if (this.stats.waveLeaks) this.stats.waveLeaks[e.w] = (this.stats.waveLeaks[e.w] || 0) + c;
         this.ev('leak');
@@ -248,7 +272,7 @@ export class Game {
     for (const p of this.projs) {
       const e = this.enemies.find(x => x.id === p.tid && !x.dead);
       if (e) { p.tx = e.x; p.ty = e.y; }
-      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), mv = 9 * dt;
+      const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy), mv = (p.spd || 9) * dt;
       if (d <= mv) {
         p.done = true;
         if (e && this.auth) this.impact(p, e);
@@ -278,17 +302,19 @@ export class Game {
   }
   targets(t) {
     const c = this.inRange(t); if (!c.length) return c;
-    const ty = t.S.type, m = t.mode;
+    const S = t.S, m = t.mode, ef = e => D.eff(atkType(S, e.types), e.types);
     const key = m === 'last' ? e => -e.dist : m === 'strong' ? e => e.hp : m === 'close' ? e => -Math.hypot(e.x - t.x, e.y - t.y)
-      : m === 'first' ? e => e.dist : e => D.eff(ty, e.types) * 1000 + e.dist;
+      : m === 'first' ? e => e.dist : e => ef(e) * 1000 + e.dist;
     c.sort((a, b) => key(b) - key(a));
-    if (m === 'smart' && D.eff(ty, c[0].types) === 0) return []; // don't waste shots on immune enemies
+    if (m === 'smart' && ef(c[0]) === 0) return []; // don't waste shots on immune enemies
     return c.slice(0, Math.max(1, t.S.multi));
   }
   attack(t, tg) {
     const S = t.S;
     if (S.atk === 'proj') {
-      for (const e of tg) this.projs.push({ x: t.x, y: t.y - .2, tx: e.x, ty: e.y, tid: e.id, src: t.id, type: S.type });
+      for (const e of tg) this.projs.push({ x: t.x, y: t.y - .2, tx: e.x, ty: e.y, tid: e.id, src: t.id, type: S.type, spd: S.pspd });
+    } else if (S.atk === 'snipe') {
+      for (const e of tg) { if (this.auth) this.impactAt(e, t); this.addFx('snipe', t.x, t.y - .2, 0, D.TYPE_INFO[S.type].color, e.x, e.y); }
     } else if (S.atk === 'melee') {
       for (const e of tg) { if (this.auth) this.hit(e, t, S.dmg); this.addFx('punch', e.x, e.y, .5, D.TYPE_INFO[S.type].color); }
     } else if (S.atk === 'chain') {
@@ -318,7 +344,9 @@ export class Game {
     }
   }
   impact(p, e) {
-    const t = this.towers.find(x => x.id === p.src); if (!t) return;
+    const t = this.towers.find(x => x.id === p.src); if (t) this.impactAt(e, t);
+  }
+  impactAt(e, t) {
     const S = t.S;
     this.hit(e, t, S.dmg);
     if (S.splash) {
@@ -334,13 +362,15 @@ export class Game {
     if (e.dead) return;
     const S = t.S;
     if (e.hidden && S.detect) e.revealT = 2; // a seer's hit reveals the ghost to everyone for 2 s
-    let m = D.eff(S.type, e.types);
+    if (e.shOn > 0) { if (this.rnd() < .1) this.addFx('txt', e.x, e.y - .5, 0, '#9fe0ff', 0, 0, 'shield'); return; }
+    let m = D.eff(atkType(S, e.types), e.types);
     if (m === 0) { this.addFx('txt', e.x, e.y - .4, 0, '#bbb', 0, 0, 'immune'); return; }
     if (e.air && S.antiair > 1) m *= S.antiair;
     let dmg = base * m;
     if (S.crit && this.rnd() < S.crit.c) { dmg *= S.crit.m; if (S.stun && !e.boss) e.rootT = Math.max(e.rootT, S.stun); }
     if (S.hex && (e.slowT > 0 || e.burn || e.psn)) dmg *= 1 + S.hex;
     if (e.psn && e.corrode) dmg *= 1 + e.corrode;
+    if (e.curseT > 0) dmg *= 1 + e.curseF;
     const armor = Math.max(0, e.armor - Math.max(S.shred, e.shred));
     if (armor > 0) dmg = Math.max(dmg * .25, dmg - armor);
     this.apply(e, dmg, t);
@@ -352,6 +382,7 @@ export class Game {
       e.psn.n = Math.min(S.poison.max, e.psn.n + 1); e.psn.dps = Math.max(e.psn.dps, S.poison.dps); e.psn.t = S.poison.d; e.psn.src = t.id;
       if (S.corrode) e.corrode = Math.max(e.corrode, S.corrode);
     }
+    if (S.curse) { e.curseF = Math.max(e.curseT > 0 ? e.curseF : 0, S.curse.f); e.curseT = Math.max(e.curseT, S.curse.d); }
     if (S.slow && !e.noSlow) { e.slowF = Math.max(e.slowT > 0 ? e.slowF : 0, S.slow.f); e.slowT = Math.max(e.slowT, S.slow.d); }
     if (!e.boss) {
       if (S.root && this.rnd() < S.root.c) e.rootT = Math.max(e.rootT, S.root.d);
@@ -362,7 +393,7 @@ export class Game {
     }
   }
   dot(e, dmg, srcId, type) {
-    if (e.dead) return;
+    if (e.dead || e.shOn > 0) return;
     const t = this.towers.find(x => x.id === srcId);
     let m = D.eff(type, e.types); if (!m) return;
     const v = dmg * m;
@@ -376,13 +407,18 @@ export class Game {
   }
   kill(e, t) {
     e.dead = true; this.stats.kills++;
-    if (this.stats.reach) this.stats.reach[e.w] = Math.max(this.stats.reach[e.w] || 0, e.dist / this.map.len);
+    if (this.stats.reach) this.stats.reach[e.w] = Math.max(this.stats.reach[e.w] || 0, e.dist / routeLen(this.map, e.route));
     let r = e.boss ? e.reward : D.killReward(this.level);
     if (t) { t.kills++; if (t.S.reap) r += t.S.reap; }
     for (const p of Object.values(this.players)) p.money += r;
     this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
     this.addFx('txt', e.x, e.y - .3, 0, '#ffd84a', 0, 0, '+' + r);
-    if (e.boss) this.ev('bossdown');
+    if (e.boss && this.auth) {
+      const B = D.BOSSES[e.k];
+      if (B.split) B.split.forEach((k, i) => this.spawn(k, e.w, Math.max(0, e.dist - i * .5), e.route));
+      else this.ev('bossdown');
+      this.unlockRare(D.BOSS_DROP[e.k], 'rare');
+    }
   }
   // money paid when a wave's last enemy is gone (called by host each frame)
   checkWaveBonus() {
@@ -405,11 +441,11 @@ export class Game {
   towerWire(t) { return { id: t.id, sp: t.sp, owner: t.owner, c: t.c, r: t.r, lvl: t.lvl, xp: Math.floor(t.xp), a: t.a, b: t.b, lens: t.lens, mode: t.mode, spent: t.spent, kills: t.kills, dmg: Math.floor(t.dmg) }; }
   discrete() {
     return { phase: this.phase, level: this.level, waveIdx: this.waveIdx, lives: this.lives, speed: this.speed, auto: this.auto, nextId: this.nextId, qn: this.queue.length,
-      players: this.players, towers: this.towers.map(t => this.towerWire(t)) };
+      players: this.players, rare: this.rare, towers: this.towers.map(t => this.towerWire(t)) };
   }
   loadDiscrete(d) {
     const lvChanged = d.level !== this.level || !this.map || this.map.li !== d.level;
-    Object.assign(this, { phase: d.phase, level: d.level, waveIdx: d.waveIdx, lives: d.lives, speed: d.speed, auto: d.auto, nextId: d.nextId, players: d.players, qn: d.qn });
+    Object.assign(this, { phase: d.phase, level: d.level, waveIdx: d.waveIdx, lives: d.lives, speed: d.speed, auto: d.auto, nextId: d.nextId, players: d.players, qn: d.qn, rare: d.rare || [] });
     if (lvChanged) this.map = buildMap(d.level);
     const old = new Map(this.towers.map(t => [t.id, t]));
     this.towers = d.towers.map(w => { const o = old.get(w.id) || { cd: 0 }; return Object.assign(o, w, { x: w.c + .5, y: w.r + .5 }); });
@@ -418,7 +454,7 @@ export class Game {
   }
   snapshot() {
     return {
-      e: this.enemies.map(e => [e.id, e.k, Math.round(e.dist * 100), Math.ceil(e.hp), Math.ceil(e.max), (e.slowT > 0 ? 1 : 0) | (e.rootT > 0 ? 2 : 0) | (e.burn ? 4 : 0) | (e.psn ? 8 : 0) | (e.revealT > 0 ? 16 : 0), e.boss ? e.types.join('/') : 0]),
+      e: this.enemies.map(e => [e.id, e.k, Math.round(e.dist * 100), Math.ceil(e.hp), Math.ceil(e.max), (e.slowT > 0 ? 1 : 0) | (e.rootT > 0 ? 2 : 0) | (e.burn ? 4 : 0) | (e.psn ? 8 : 0) | (e.revealT > 0 ? 16 : 0) | (e.curseT > 0 ? 32 : 0) | (e.shOn > 0 ? 64 : 0), e.boss ? e.types.join('/') : 0, e.route]),
       l: this.lives, w: this.waveIdx, q: this.queue.length,
       m: Object.values(this.players).map(p => [p.id, Math.floor(p.money)]),
       x: this.towers.map(t => [t.id, Math.floor(t.xp), t.kills, t.frozen > 0 ? 1 : 0]),
@@ -431,20 +467,20 @@ export class Game {
     for (const [id, xp, kills, fr] of s.x) { const t = tm.get(id); if (t) { t.xp = xp; t.kills = kills; t.frozen = fr ? .3 : 0; } }
     const em = new Map(this.enemies.map(e => [e.id, e]));
     const next = [];
-    for (const [id, k, dist, hp, max, fl, ty] of s.e) {
+    for (const [id, k, dist, hp, max, fl, ty, route] of s.e) {
       let e = em.get(id);
       if (!e) {
         const def = D.BOSSES[k] || D.ENEMY[k];
         e = { id, k, boss: !!D.BOSSES[k], types: D.BOSSES[k] ? D.BOSSES[k].types.slice() : [k], spd: 1.6 * def.spd, air: !!def.air, hidden: !!def.hidden, x: 0, y: 0, dx: 1, slowF: .35 };
       }
       em.delete(id);
-      e.dist = dist / 100; e.hp = hp; e.max = max; e.slowT = fl & 1 ? .25 : 0; e.rootT = fl & 2 ? .25 : 0; e.burn = fl & 4 ? 1 : null; e.psn = fl & 8 ? 1 : null; e.revealT = fl & 16 ? .25 : 0;
+      e.dist = dist / 100; e.hp = hp; e.max = max; e.slowT = fl & 1 ? .25 : 0; e.rootT = fl & 2 ? .25 : 0; e.burn = fl & 4 ? 1 : null; e.psn = fl & 8 ? 1 : null; e.revealT = fl & 16 ? .25 : 0; e.curseT = fl & 32 ? .25 : 0; e.shOn = fl & 64 ? .25 : 0; e.route = route || 0;
       if (ty) e.types = ty.split('/');
-      const p = posAt(this.map, e.dist); e.x = p.x; e.y = p.y; if (p.dx) e.dx = p.dx;
+      const p = posAt(this.map, e.dist, e.route); e.x = p.x; e.y = p.y; if (p.dx) e.dx = p.dx;
       next.push(e);
     }
     // enemies that vanished: killed (or leaked)
-    for (const e of em.values()) if (e.dist < this.map.len - .3) this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
+    for (const e of em.values()) if (e.dist < routeLen(this.map, e.route) - .3) this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
     this.enemies = next;
   }
 }

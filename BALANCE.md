@@ -15,18 +15,25 @@ The target was the one asked for. Super-effective play should win with some pres
 
 Run it yourself: open `balance.html` and press Run. In the console you can also run `(await import('./js/tune.js')).tune(4, [220, 260], [12, 14])`.
 
-## Results (final values)
+## Results (final values, 8 levels)
 
-Campaigns are 8 seeds per row (4 for the 4-player rows). Each cell shows win rate and average lives lost (of 40).
+After the expansion (24 new creatures, rares, mythics, levels 6–8), creatures and rares carry over between levels in every simulated campaign. The new creatures made teams roughly twice as strong, so wave HP on levels 2–5 went up 1.5–1.9× and most boss HP went down; each level was grid-searched in order (`autoTune`: smart teams must always win, neutral-only teams should mostly lose, target about 8 lives lost).
 
-| Strategy | Players | L1 | L2 | L3 | L4 | L5 |
-|---|---|---|---|---|---|---|
-| se | 1 | 100%, 0 | 100%, 1 | 100%, 5 | 100%, 0 | 100%, 11 |
-| se | 2 | 100%, 0 | 100%, 0 | 100%, 3 | 100%, 0 | 100%, 8 |
-| se | 4 | 100%, 0 | 100%, 0 | 100%, 1 | 100%, 0 | 100%, 20 |
-| random | 1 | 63% | 60% | 100% | 100% | 100%, 29 |
-| random | 2 | 75% | 100% | 83% | 100% | 80%, 21 |
-| neutral | 1–4 | 0% (Level 1 boss) | – | – | – | – |
+Campaigns are 8 seeds per row. Each cell shows win rate and average lives lost (of 40).
+
+| Strategy | Players | L1 | L2 | L3 | L4 | L5 | L6 | L7 | L8 |
+|---|---|---|---|---|---|---|---|---|---|
+| se | 1 | 100%, 0 | 100%, 3 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 1 | 100%, 9 |
+| se | 2 | 100%, 2 | 100%, 5 | 100%, 0 | 100%, 0 | 100%, 1 | 100%, 0 | 100%, 0 | 100%, 16 |
+| se | 4 | 100%, 0 | 100%, 1 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 |
+| random | 1 | 88%, 11 | 57%, 29 | 100%, 1 | 100%, 8 | 25%, 34 | 0% | – | – |
+| random | 3 | 100%, 2 | 75%, 16 | 100%, 2 | 100%, 0 | 50%, 34 | 0% | – | – |
+| neutral | 1 | 100%, 22 | 0% | – | – | – | – | – | – |
+| neutral | 3 | 100%, 9 | 13%, 37 | 0% | – | – | – | – | – |
+
+Final values: bases 24 / 120 / 182 / 185 / 380 / 430 / 340 / 330; boss HP multipliers 8 / 16 / 9.6 / 7 / 11 / 7 / 5.5 / 7.
+
+Bosses are the cliff: most levels flip from "every smart team wins" to "every team loses" within one step of boss HP, because a boss that escapes ends the level. Values were picked a step below that edge, since four bots fill the board better than three humans arguing over tiles.
 
 Bots are worse than people at placing creatures and spreading upgrades, so real teams should find these levels a bit easier than the bots did.
 
@@ -34,6 +41,8 @@ Bots are worse than people at placing creatures and spreading upgrades, so real 
 
 - **A boss that escapes ends the level.** Before this rule, bots "won" levels while the boss walked through. Boss HP is now tuned so a team using super-effective types kills it reliably.
 - **Ghost-sight is the real gate on Level 4.** A hit from a creature that can see ghosts now reveals that ghost to every creature for 2 seconds. Before that change, Ghost waves were all-or-nothing.
+- **Mythics need a flawless clear on level 3 or later.** Without that limit, bots unlocked all three mythics on the first three levels.
+- **Boss mechanics in the expansion:** Magmaw erupts and stuns nearby creatures, Stormcaller raises a 2-second shield every 8 seconds (damage and DoT both blocked), and Chimerex splits into Fire, Water and Grass heads, so a single-type team can't finish it.
 - **Enemy HP grows with player count** (`0.15 + 0.85 × players`), and every player earns the full coin rewards. Each extra trainer roughly adds their own share of DPS.
 
 ## Sources
