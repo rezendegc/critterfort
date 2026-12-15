@@ -3,8 +3,8 @@
 <style>body{background:#3d6b3a;font:12px monospace;color:#fff;margin:10px}.row{display:flex;gap:6px;align-items:end;margin-bottom:4px}.c{text-align:center;width:96px}img{image-rendering:pixelated}</style></head>
 <body><div id="o"></div>
 <script type="module">
-import { towerSprite, enemySprite, spriteURL } from './js/sprites.js?v=202612151646';
-import { SPECIES, ENEMY, BOSSES } from './js/data.js?v=202612151646';
+import { towerSprite, enemySprite, spriteURL } from './js/sprites.js?v=202612151650';
+import { SPECIES, ENEMY, BOSSES } from './js/data.js?v=202612151650';
 const o = document.getElementById('o'); let h = '';
 for (const [k, s] of Object.entries(SPECIES)) { h += '<div class="row">'; for (let st = 1; st <= 3; st++) h += `<div class="c"><img src="${spriteURL(towerSprite(k, st), 4)}"><br>${s.names[st - 1]}</div>`; h += '</div>'; }
 h += '<div class="row" style="flex-wrap:wrap">'; for (const k of Object.keys(ENEMY)) h += `<div class="c"><img src="${spriteURL(enemySprite(k, k), 3)}"><br>${k}</div>`; h += '</div>';

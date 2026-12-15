@@ -1,8 +1,8 @@
 // Procedural pixel-art sprites for the (original) creatures.
 // Each creature is drawn with simple shapes on a tiny canvas, then snapped to hard pixels,
 // given top light / bottom shade and a dark outline, so it reads as hand-made pixel art.
-import { TYPE_INFO, ENEMY, BOSSES, SPECIES } from './data.js?v=202612151646';
-import { SKIN } from './skin.js?v=202612151646';
+import { TYPE_INFO, ENEMY, BOSSES, SPECIES } from './data.js?v=202612151650';
+import { SKIN } from './skin.js?v=202612151650';
 
 export const PX = 2; // screen pixels per art pixel
 

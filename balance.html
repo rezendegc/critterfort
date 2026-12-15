@@ -8,7 +8,7 @@
 <p>Strategy: <input id="strat" value="se" size="8"> Players: <input id="np" value="1" size="3"> Seed: <input id="seed" value="1" size="3"> <button id="go">Run</button></p>
 <pre id="out"></pre>
 <script type="module">
-import { newCampaign, advance, fmtRun } from './js/balance.js?v=202612151646';
+import { newCampaign, advance, fmtRun } from './js/balance.js?v=202612151650';
 const out = document.getElementById('out');
 async function run() {
   const C = newCampaign(document.getElementById('strat').value, +document.getElementById('np').value, +document.getElementById('seed').value);

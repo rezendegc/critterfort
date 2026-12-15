@@ -1,10 +1,10 @@
 // Critterfort: co-op creature tower defense. UI, rendering, and host/client glue.
-import * as D from './data.js?v=202612151646';
-import { Game, mulberry32, atkType } from './sim.js?v=202612151646';
-import { Net, workerTimer } from './net.js?v=202612151646';
-import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151646';
-import { sfx, setMute, isMuted } from './sound.js?v=202612151646';
-import { loadSkin, SKIN } from './skin.js?v=202612151646';
+import * as D from './data.js?v=202612151650';
+import { Game, mulberry32, atkType } from './sim.js?v=202612151650';
+import { Net, workerTimer } from './net.js?v=202612151650';
+import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151650';
+import { sfx, setMute, isMuted } from './sound.js?v=202612151650';
+import { loadSkin, SKIN } from './skin.js?v=202612151650';
 await loadSkin();
 
 const $ = s => document.querySelector(s);
@@ -391,6 +391,7 @@ function renderTop() {
   $('#wavebox').textContent = `Wave ${Math.min(game.waveIdx, L.waves.length)}/${L.waves.length}`;
   $('#lives').textContent = '♥ ' + game.lives;
   $('#coins').textContent = '● ' + (P() ? Math.floor(P().money) : 0);
+  $('#diamonds').textContent = '♦ ' + (P() ? P().d : 0);
   const nw = game.waveIdx < L.waves.length ? L.waves[game.waveIdx] : null;
   $('#nextwave').innerHTML = nw ? 'Next: ' + nw.map(g => { const B = D.BOSSES[g.k]; return B ? `<span class="chip" style="background:#b8402a">BOSS ${esc(B.name)}</span>` : chip(g.k, '×' + g.n); }).join(' ') : '';
   const b = $('#btnWave'); b.disabled = !canStart(); b.textContent = game.waveIdx === 0 ? 'Start wave ▶' : 'Next wave ▶';
@@ -543,7 +544,7 @@ function campHTML() {
     <select id="selStage">${D.LEVELS.slice(0, hb + 1).map((S, i) => `<option value="${i}" ${i === li ? 'selected' : ''}>Stage ${i + 1}: ${esc(S.name)}${i === hb && hb === (game.players.h.best) ? ' (new)' : ''}</option>`).join('')}</select>
     <button class="btn small" data-act="stage" data-v="${li + 1}" ${li >= hb ? 'disabled' : ''}>▶</button><span class="muted">You can replay any cleared stage to train creatures.</span></div>` : '';
   const plist = ps.map(q => `<div class="player"><span class="dot" style="background:${q.color}"></span><b>${esc(q.name)}</b>${q.id === me ? ' (you)' : ''} <span class="muted">♦${q.d} · ${q.best} cleared</span> ${q.ready ? '<span style="color:#5ad16a">ready ✔</span>' : '<span class="muted">choosing…</span>'}<span class="m">${q.load.map(s => `<img class="mini" src="${img(towerSprite(s, D.stageOf(q.own[s].lvl)))}" data-tip="${esc(spName(s, q.own[s].lvl))} Lv ${q.own[s].lvl}">`).join('')}</span></div>`).join('');
-  return `<h1>Stage ${li + 1}/${D.LEVELS.length}: ${esc(L.name)}</h1>${picker}
+  return `<h1>Stage ${li + 1}/${D.LEVELS.length}: ${esc(L.name)}</h1><div class="wallet">Your diamonds: <b class="dia">♦ ${p.d}</b> <span class="muted">· spend them in the Shop below</span></div>${picker}
     <p class="muted">Bring up to <b>${slots}</b> creatures (more slots on later stages). Max 1 rare or mythic, 1 sniper and 1 support each. Only <b>super effective (×2)</b> hits do full damage; neutral hits do ${Math.round(D.NEUTRAL * 100)}%. Starting coins: ${L.start}. Clear it for ♦${D.diamondsFor(li, li >= p.best)} each${li >= p.best ? ' (first clear)' : ' (replay)'}.</p>
     <div class="campcols"><div><h3>Waves</h3>${wavesTable(L, -1)}</div><div>
       <h3>Your loadout (${p.load.length}/${slots})</h3><div class="grid">${p.load.map(s => card(s, 'in')).join('') || '<span class="muted">Click your creatures below to bring them.</span>'}</div>

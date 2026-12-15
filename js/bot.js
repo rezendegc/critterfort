@@ -3,7 +3,7 @@
 //   se      - brings and places creatures that hit the stage's enemies super effectively
 //   neutral - ignores types: brings its strongest creatures, places whatever
 //   random  - random creatures
-import * as D from './data.js?v=202612151646';
+import * as D from './data.js?v=202612151650';
 
 const samplesCache = new Map();
 function pathSamples(map) {

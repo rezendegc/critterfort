@@ -1,8 +1,8 @@
 // Headless balance runner: bots play the whole campaign with saved profiles (diamonds, collection,
 // levels), retrying failed stages like players would, and we report how far and how hard it goes.
-import * as D from './data.js?v=202612151646';
-import { Game, mulberry32 } from './sim.js?v=202612151646';
-import { botTick, botCamp } from './bot.js?v=202612151646';
+import * as D from './data.js?v=202612151650';
+import { Game, mulberry32 } from './sim.js?v=202612151650';
+import { botTick, botCamp } from './bot.js?v=202612151650';
 
 export function runLevel(li, strat, n, seed, profiles) {
   const rng = mulberry32(seed);

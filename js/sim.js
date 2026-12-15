@@ -1,7 +1,7 @@
 // Simulation engine. No DOM: runs in the page and in the headless balance runner.
 // auth = true on the host (and in solo / balance runs): spawns, damage, kills, money.
 // auth = false on clients: enemies just move and towers fire cosmetic shots; host snapshots correct them.
-import * as D from './data.js?v=202612151646';
+import * as D from './data.js?v=202612151650';
 
 export function mulberry32(a) {
   return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };

@@ -99,3 +99,4 @@ main { position: relative; }
 img.mini { width: 24px; height: 24px; image-rendering: pixelated; vertical-align: middle; }
 .card .cost small { opacity: .7; }
 .campcols .grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
+.wallet { font-size: 18px; margin: 4px 0 8px; } .wallet b { font-size: 22px; }
