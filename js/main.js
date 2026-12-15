@@ -1,10 +1,10 @@
 // Critterfort: co-op creature tower defense. UI, rendering, and host/client glue.
-import * as D from './data.js?v=202612151650';
-import { Game, mulberry32, atkType } from './sim.js?v=202612151650';
-import { Net, workerTimer } from './net.js?v=202612151650';
-import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151650';
-import { sfx, setMute, isMuted } from './sound.js?v=202612151650';
-import { loadSkin, SKIN } from './skin.js?v=202612151650';
+import * as D from './data.js?v=202612151713';
+import { Game, mulberry32, atkType } from './sim.js?v=202612151713';
+import { Net, workerTimer } from './net.js?v=202612151713';
+import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151713';
+import { sfx, setMute, isMuted } from './sound.js?v=202612151713';
+import { loadSkin, SKIN } from './skin.js?v=202612151713';
 await loadSkin();
 
 const $ = s => document.querySelector(s);
@@ -582,7 +582,7 @@ function syncModal() {
     const mine = p ? p.load.map(s => `<div class="card" style="width:92px"><span class="lv">${p.own[s].lvl}</span><img src="${img(towerSprite(s, D.stageOf(p.own[s].lvl)))}"><div>${esc(spName(s, p.own[s].lvl))}</div><small class="muted">${Math.floor(p.own[s].xp)}/${D.xpNeed(p.own[s].lvl)} XP</small></div>`).join('') : '';
     h = ph === 'won'
       ? `<h1>Stage ${game.level + 1} clear!</h1><p>${g ? `<b class="dia">+♦${g.d}</b> diamonds${g.first ? ' (first clear)' : ' (replay)'}. ` : ''}${esc(level().name)} is safe.${game.level + 1 >= D.LEVELS.length ? ' That was the final stage. Legendary trainers!' : ''}</p>`
-      : `<h1>The fort fell…</h1><p>Your creatures keep the XP they earned. Level them up, change your loadout or buy counters, or replay an easier stage to train.</p>`;
+      : `<h1>${r.boss ? esc(r.boss) + ' escaped!' : 'The fort fell…'}</h1><p>${r.boss ? 'A boss that reaches the fort ends the stage, however many lives you have left. ' : ''}Your creatures keep the XP they earned. Level them up, change your loadout or buy counters, or replay an easier stage to train.</p>`;
     h += `<h3>Your creatures</h3><div class="row">${mine}</div>${plist}${host ? `<button class="btn go" data-act="ctl" data-v="camp">Back to camp ▶</button>` : '<p>Waiting for the host…</p>'}`;
   }
   showModal(h, key, same);

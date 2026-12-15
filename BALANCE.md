@@ -23,7 +23,7 @@ Run it yourself: open `balance.html`, choose a strategy, number of players and s
 | Damage by matchup | ×2 and ×4 full; neutral 15%, resisted 7.5%; plain Normal enemies take full neutral; Normal-type creatures 40% |
 | Enemy HP per stage | base 16; ×1.06 per stage to 10, ×1.085 to 35, then ×1.095; scaled by route length |
 | HP per player | 1 full share per trainer (each brings a full loadout); a 4th trainer counts 0.85 |
-| Boss | 0.4 of the hand-tuned boss multipliers; a leaked boss costs 20 lives |
+| Boss | 0.4 of the hand-tuned boss multipliers; a boss that escapes loses the stage |
 | Level damage | ×1.09 per level, compounding; ×1.25 at each evolution (Lv 6, Lv 14) |
 | XP per level | 316 × 1.109^level, from damage dealt, shared equally; catch-up +25% per level below the strongest, max 4× |
 | Bands (shop opens / cap / price) | I: stage 1 / 15 / ♦25 · II: ~9 / 25 / ♦80 · III: ~27 / 35 / ♦220 (×1.3 base damage) · IV: ~41 / 45 / ♦450 (×1.7) · Rare: cap one band past its drop, ♦300 · Mythic 48, ♦600 |

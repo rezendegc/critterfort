@@ -3,7 +3,7 @@
 //   { "creatures": { "wickit": { "names": ["Name 1", "Name 2", "Name 3"], "images": ["a.png", "b.png", "c.png"] } } }
 // One image (or one name) is used for every evolution. Creatures left out keep the built-in look.
 // Pick a pack with ?skin=<name> (remembered in this browser); ?skin= with no name goes back to the built-in look.
-import { SPECIES } from './data.js?v=202612151650';
+import { SPECIES } from './data.js?v=202612151713';
 
 export const SKIN = { name: '', img: {}, error: '' };
 

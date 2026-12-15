@@ -1,7 +1,7 @@
 // Simulation engine. No DOM: runs in the page and in the headless balance runner.
 // auth = true on the host (and in solo / balance runs): spawns, damage, kills, money.
 // auth = false on clients: enemies just move and towers fire cosmetic shots; host snapshots correct them.
-import * as D from './data.js?v=202612151650';
+import * as D from './data.js?v=202612151713';
 
 export function mulberry32(a) {
   return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -92,7 +92,7 @@ export class Game {
   brief(li) {
     this.level = Math.max(0, Math.min(D.LEVELS.length - 1, li)); this.phase = 'brief'; this.map = buildMap(this.level);
     this.towers = []; this.enemies = []; this.projs = []; this.queue = []; this.waveIdx = 0;
-    this.lives = D.START_LIVES; this.time = 0; this.spawnN = 0; this.result = null;
+    this.lives = D.START_LIVES; this.time = 0; this.spawnN = 0; this.result = null; this.bossLeak = null;
     for (const p of Object.values(this.players)) { p.ready = false; this.fixLoad(p); }
   }
   begin() {
@@ -107,7 +107,7 @@ export class Game {
     for (const t of this.towers) this.keep(t);
     // banked XP turns into levels at the end of a stage
     for (const p of Object.values(this.players)) for (const [sp, o] of Object.entries(p.own)) while (o.lvl < D.maxLvl(sp) && o.xp >= D.xpNeed(o.lvl)) { o.xp -= D.xpNeed(o.lvl); o.lvl++; }
-    const res = { li: this.level, won, gain: {} };
+    const res = { li: this.level, won, gain: {}, boss: won ? null : this.bossLeak || null }; this.bossLeak = null;
     if (won) for (const p of Object.values(this.players)) {
       const first = this.level >= p.best, d = D.diamondsFor(this.level, first);
       p.d += d; res.gain[p.id] = { d, first };
@@ -282,7 +282,8 @@ export class Game {
         e.dead = true;
         // combo: in each wave, leaks 1-3 cost 1x, 4-6 cost 2x, 7-9 cost 3x ...
         const ln = this.stats.leakN || (this.stats.leakN = []); ln[e.w] = (ln[e.w] || 0) + 1;
-        const mult = D.leakMult(ln[e.w]), c = e.boss ? D.leakCost(e) : D.leakCost(e) * mult; this.lives -= c;
+        const mult = D.leakMult(ln[e.w]), c = e.boss ? this.lives : D.leakCost(e) * mult; this.lives -= c; // a boss (or boss head) that escapes loses the stage
+        if (e.boss) this.bossLeak = (D.BOSSES[e.k] && D.BOSSES[e.k].name) || "The boss";
         this.stats.leaks.push(c); if (this.stats.waveLeaks) this.stats.waveLeaks[e.w] = (this.stats.waveLeaks[e.w] || 0) + c;
         if (mult > 1) this.addFx('txt', e.x - .6, e.y - .5, 0, '#ff5a5a', 0, 0, `-${c} ×${mult}`);
         this.ev(mult > 1 && (ln[e.w] - 1) % D.LEAK_COMBO === 0 ? 'leak:' + mult : 'leak');

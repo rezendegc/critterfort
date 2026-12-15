@@ -15,7 +15,7 @@ A co-op creature tower defense game for 1–4 friends in the browser. All creatu
 - **Bands and caps:** 71 creatures in four bands. Band I (from stage 1) caps at Lv 15, Band II (stage ~9) at 25, Band III (stage ~27) at 35, Band IV (stage ~41) at 45; every band has a counter for every type. Rares cap one band past the stage they drop on; mythics cap at 48. Expect to retrain your team about every 15 stages. Each level adds +9% damage, compounding. Creatures evolve at Lv 6 and Lv 14. Starters fall behind around the middle of the campaign, and the late stages need high-tier creatures you've trained.
 - **Moves:** two upgrade paths per creature. Only one path can reach tier 3, and tier 3 needs an evolved creature.
 - **Ghosts** are invisible unless a creature has Ghost-sight: a Psychic or Ghost type, a Spirit Lens, or a reveal aura.
-- **Leaks combo** inside a wave: the 1st–3rd leaks cost their normal lives, the 4th–6th double, and so on. A boss that escapes costs 20 lives.
+- **Leaks combo** inside a wave: the 1st–3rd leaks cost their normal lives, the 4th–6th double, and so on. If a boss escapes, the stage is lost, however many lives are left.
 - **Waves** (or W) shows the stage's waves and what they're weak to at any time.
 
 ## Playing together
