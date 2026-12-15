@@ -97,11 +97,13 @@ export class Game {
   }
   begin() {
     const L = D.LEVELS[this.level];
+    this.auto = false; // every stage starts with auto-wave off
     for (const p of Object.values(this.players)) { p.money = L.start; this.fixLoad(p); }
     this.phase = 'play'; this.paid = new Set(); this.xpPool = 0; this.stats = { leaks: [], kills: 0, waveLeaks: [], reach: [] };
   }
   retry() { this.brief(this.level); }
   endStage(won) {
+    this.auto = false;
     for (const t of this.towers) this.keep(t);
     // banked XP turns into levels at the end of a stage
     for (const p of Object.values(this.players)) for (const [sp, o] of Object.entries(p.own)) while (o.lvl < D.maxLvl(sp) && o.xp >= D.xpNeed(o.lvl)) { o.xp -= D.xpNeed(o.lvl); o.lvl++; }
