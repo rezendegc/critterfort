@@ -1,69 +1,58 @@
-// Headless balance runner: plays whole campaigns with bots, many seeds, and reports
-// win rates, lives lost, per-wave leaks and close calls, plus the HP-vs-income budget curve.
-import * as D from './data.js?v=202612150040';
-import { Game, mulberry32 } from './sim.js?v=202612150040';
-import { botTick } from './bot.js?v=202612150040';
+// Headless balance runner: bots play the whole campaign with saved profiles (diamonds, collection,
+// levels), retrying failed stages like players would, and we report how far and how hard it goes.
+import * as D from './data.js?v=202612151620';
+import { Game, mulberry32 } from './sim.js?v=202612151620';
+import { botTick, botCamp } from './bot.js?v=202612151620';
 
-export function runLevel(li, strat, n, seed, startBoxes, startRare) {
+export function runLevel(li, strat, n, seed, profiles) {
   const rng = mulberry32(seed);
   const g = new Game({ auth: true, rng, fx: false });
   const strats = Array.isArray(strat) ? strat : new Array(n).fill(strat);
-  for (let i = 0; i < n; i++) { g.addPlayer('p' + i, 'bot' + i); g.players['p' + i].box = JSON.parse(JSON.stringify(startBoxes ? startBoxes[i] || [] : [])); }
-  g.rare = (startRare || []).slice(); g.brief(li); g.begin();
+  for (let i = 0; i < n; i++) g.addPlayer('p' + i, 'bot' + i, profiles && profiles[i]);
+  g.brief(li);
+  for (let i = 0; i < n; i++) botCamp(g, 'p' + i, strats[i], rng);
+  g.begin();
   const dt = 1 / 30; let tick = 0;
   while (g.phase === 'play' && g.time < 3000) {
     if (tick++ % 15 === 0) for (let i = 0; i < n; i++) botTick(g, 'p' + i, strats[i], rng);
     if (g.canStartWave() && g.enemies.length === 0 && g.queue.length === 0) { for (let i = 0; i < n; i++) botTick(g, 'p' + i, strats[i], rng); g.startWave(); }
     g.step(dt);
   }
-  const won = g.phase === 'won' || g.phase === 'victory';
-  // creatures to carry on: box (after a win) plus whatever is still on the field (after a loss)
-  const boxes = Object.values(g.players).map(p => p.box.concat(g.towers.filter(t => t.owner === p.id).map(t => ({ sp: t.sp, lvl: t.lvl, xp: t.xp, lens: t.lens }))));
-  return { won, lost: D.START_LIVES - Math.max(0, g.lives), waveLeaks: g.stats.waveLeaks, reach: g.stats.reach, boxes, rare: g.rare.slice(), time: g.time };
+  const won = g.phase === 'won';
+  const profs = Object.keys(g.players).map(id => g.profileOf(id));
+  const p0 = profs[0];
+  return { won, lost: D.START_LIVES - Math.max(0, g.lives), profiles: profs, waveLeaks: g.stats.waveLeaks, time: g.time,
+    load: p0.load.map(s => `${s}${p0.own[s].lvl}`).join(' '), d: p0.d, owned: Object.keys(p0.own).length };
 }
 
-// Campaign: carries creature boxes between levels; a failed level is retried (max 2 retries) with the same boxes.
-export function campaign(strat, n, seed) {
-  let boxes = null, rare = []; const out = [];
-  for (let li = 0; li < D.LEVELS.length; li++) {
-    let r, tries = 0;
-    do { r = runLevel(li, strat, n, seed * 31 + li * 7 + tries * 1013, boxes, rare); tries++; } while (!r.won && tries < 3);
-    out.push({ li, won: r.won, tries, lost: r.lost, rare: r.rare.length, waveLeaks: r.waveLeaks, reach: r.reach });
-    if (!r.won) break;
-    boxes = r.boxes; rare = r.rare;
+// A campaign state you can advance a few stages per call (browser calls time out on long runs).
+export function newCampaign(strat, n, seed) { return { strat, n, seed, li: 0, profiles: null, out: [], dead: false }; }
+export function advance(C, stages = 10, maxTries = 8) {
+  for (let k = 0; k < stages && !C.dead && C.li < D.LEVELS.length; k++) {
+    let r, tries = 0, grind = 0;
+    for (;;) {
+      r = runLevel(C.li, C.strat, C.n, C.seed * 31 + C.li * 7 + tries * 1013, C.profiles); C.profiles = r.profiles; tries++;
+      if (r.won || tries >= maxTries) break;
+      // like players: after two failures, replay the two previous stages to train, then try again
+      if (tries % 2 === 0) for (const back of [2, 1]) if (C.li - back >= 0) { const g = runLevel(C.li - back, C.strat, C.n, C.seed + tries * 77 + back, C.profiles); C.profiles = g.profiles; grind++; }
+    }
+    C.out.push({ li: C.li, won: r.won, tries, grind, lost: r.lost, load: r.load, d: r.d, owned: r.owned });
+    if (!r.won) C.dead = true; else C.li++;
   }
-  return out;
+  return C;
 }
+export const fmtRun = C => C.out.map(r => `S${r.li + 1}${r.won ? '' : ' FAIL'} t${r.tries}${r.grind ? ' g' + r.grind : ''} -${r.lost} ♦${r.d} #${r.owned} [${r.load}]`).join('\n');
 
 // Static budget: total enemy HP per wave vs cumulative coins per player (the "pressure" curve).
 export function budget(n = 1) {
   const rows = [];
   for (let li = 0; li < D.LEVELS.length; li++) {
-    const L = D.LEVELS[li]; let income = L.start;
+    const L = D.LEVELS[li]; let income = L.start, hp = 0;
     L.waves.forEach((wave, w) => {
-      let hp = 0, cnt = 0;
-      for (const gr of wave) { const def = D.BOSSES[gr.k] || D.ENEMY[gr.k]; hp += gr.n * D.waveHp(li, w) * D.playerHpScale(n) * def.hp; cnt += gr.n; }
-      rows.push({ li, w, hp: Math.round(hp), cnt, income: Math.round(income), ratio: +(hp / income).toFixed(2) });
-      income += cnt * D.killReward(li) + D.waveBonus(li, w);
+      for (const gr of wave) { const def = D.BOSSES[gr.k] || D.ENEMY[gr.k]; hp += gr.n * D.waveHp(li, w) * D.playerHpScale(n) * def.hp; income += gr.n * D.killReward(li); }
+      income += D.waveBonus(li, w);
     });
+    rows.push({ li, hp: Math.round(hp), income: Math.round(income), base: L.base });
   }
   return rows;
-}
-
-export function summarize(strat, n, seeds) {
-  const per = D.LEVELS.map(() => ({ reached: 0, won: 0, firstTry: 0, lost: 0, waveLeaks: [], reach: [] }));
-  for (let s = 1; s <= seeds; s++) {
-    for (const r of campaign(strat, n, s)) {
-      const P = per[r.li]; P.reached++; if (r.won) P.won++; if (r.won && r.tries === 1) P.firstTry++; P.lost += r.lost;
-      r.waveLeaks.forEach((v, w) => P.waveLeaks[w] = (P.waveLeaks[w] || 0) + (v || 0));
-      r.reach.forEach((v, w) => P.reach[w] = Math.max(P.reach[w] || 0, v || 0));
-    }
-  }
-  return per.map((P, li) => ({
-    level: li + 1, reached: P.reached, winRate: P.reached ? Math.round(100 * P.won / P.reached) : null,
-    firstTry: P.reached ? Math.round(100 * P.firstTry / P.reached) : null,
-    avgLivesLost: P.reached ? +(P.lost / P.reached).toFixed(1) : null,
-    leaksByWave: P.waveLeaks.map(v => +(v / Math.max(1, P.reached)).toFixed(1)),
-    worstReach: P.reach.map(v => Math.round(v * 100)),
-  }));
 }

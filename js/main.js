@@ -1,9 +1,9 @@
 // Critterfort: co-op creature tower defense. UI, rendering, and host/client glue.
-import * as D from './data.js?v=202612150040';
-import { Game, mulberry32, atkType } from './sim.js?v=202612150040';
-import { Net, workerTimer } from './net.js?v=202612150040';
-import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612150040';
-import { sfx, setMute, isMuted } from './sound.js?v=202612150040';
+import * as D from './data.js?v=202612151620';
+import { Game, mulberry32, atkType } from './sim.js?v=202612151620';
+import { Net, workerTimer } from './net.js?v=202612151620';
+import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151620';
+import { sfx, setMute, isMuted } from './sound.js?v=202612151620';
 
 const $ = s => document.querySelector(s);
 const TS = 40, STEP = 1 / 60;
@@ -30,25 +30,53 @@ const waveTypes = w => { const out = []; for (const g of level().waves[w] || [])
 
 // ---------- networking ----------
 function send(m) { Net.send(Object.assign({ t: 'act' }, m)); }
-function ctl(a) { Net.send({ t: 'ctl', a }); }
+function ctl(a, v) { Net.send({ t: 'ctl', a, v }); }
+
+// ---------- saves (kept on the host, one profile per trainer name) ----------
+const SAVE_KEY = 'cf_saves_v2';
+const readSaves = () => { try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || {}; } catch (e) { return {}; } };
+const saveKey = n => String(n).trim().toLowerCase();
+const loadProfile = name => readSaves()[saveKey(name)] || null;
+function saveAll() {
+  if (!game || !game.auth || params.has('all')) return;
+  const s = readSaves();
+  for (const p of Object.values(game.players)) s[saveKey(p.name)] = Object.assign(game.profileOf(p.id), { at: Date.now() });
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { console.warn('save failed', e); }
+}
+// the host's room code never changes, so the same invite link works every session
+function roomCode() {
+  let c = localStorage.getItem('cf_room');
+  if (!c || !/^[A-Z0-9]{5}$/.test(c)) { c = Net.randomCode(); localStorage.setItem('cf_room', c); }
+  return c;
+}
+function uniqueName(name) {
+  const taken = new Set(Object.values(game.players).map(p => saveKey(p.name)));
+  let n = (name || 'Trainer').trim().slice(0, 14) || 'Trainer', k = 2;
+  while (taken.has(saveKey(n))) n = `${(name || 'Trainer').slice(0, 11)} ${k++}`;
+  return n;
+}
 
 function setupHost() {
   game = new Game({ auth: true });
-  me = 'h'; game.addPlayer('h', myName);
-  Net.onJoin = (id, hello) => { game.addPlayer(id, hello.name); dirty = true; toast(`${game.players[id].name} joined`); sfx('place'); };
-  Net.onLeave = id => { const p = game.players[id]; if (p) toast(`${p.name} left`); game.removePlayer(id); dirty = true; };
+  me = 'h'; game.addPlayer('h', myName, loadProfile(myName));
+  Net.onJoin = (id, hello) => { const nm = uniqueName(hello.name); game.addPlayer(id, nm, loadProfile(nm)); dirty = true; toast(`${nm} joined${loadProfile(nm) ? ' (save loaded)' : ''}`); sfx('place'); saveAll(); };
+  Net.onLeave = id => {
+    const p = game.players[id]; if (!p) return;
+    for (const t of game.towers) if (t.owner === id) game.keep(t);
+    saveAll(); toast(`${p.name} left (progress saved)`); game.removePlayer(id); dirty = true;
+  };
   Net.onMessage = (from, m) => {
     if (m.t === 'act') { if (game.act(from, m)) dirty = true; }
-    else if (m.t === 'ctl' && from === 'h') hostCtl(m.a);
+    else if (m.t === 'ctl' && from === 'h') hostCtl(m.a, m.v);
   };
   dirty = true;
 }
-function hostCtl(a) {
-  if (a === 'start' && game.phase === 'lobby') game.brief(0);
+const hostBest = () => Math.min(D.LEVELS.length - 1, game.players.h ? game.players.h.best : 0);
+function hostCtl(a, v) {
+  if (a === 'start' && game.phase === 'lobby') game.brief(hostBest());
   else if (a === 'begin' && game.phase === 'brief') game.begin();
-  else if (a === 'next' && game.phase === 'won') game.brief(game.level + 1);
-  else if (a === 'retry' && game.phase === 'lost') game.retry();
-  else if (a === 'newrun' && game.phase === 'victory') game.newRun();
+  else if (a === 'stage' && game.phase === 'brief') game.brief(Math.max(0, Math.min(hostBest(), +v || 0)));
+  else if (a === 'camp' && (game.phase === 'won' || game.phase === 'lost')) game.brief(game.phase === 'won' ? Math.min(hostBest(), game.level + 1) : game.level);
   dirty = true;
 }
 function setupClient() {
@@ -61,9 +89,9 @@ function setupClient() {
 }
 function hostAfter(dt) {
   const ev = game.events.splice(0);
-  if (ev.length) { handleEvents(ev); pendingEv.push(...ev); if (ev.some(e => e === 'wave' || /^(lvl|evolve|rare|mythic)/.test(e))) dirty = true; }
+  if (ev.length) { handleEvents(ev); pendingEv.push(...ev); if (ev.some(e => e === 'wave' || /^(lvl|evolve|bought)/.test(e))) dirty = true; }
   if (game.phase !== lastPhase) dirty = true;
-  if (dirty) { Net.broadcast({ t: 'st', d: game.discrete() }); dirty = false; refreshAll(); }
+  if (dirty) { Net.broadcast({ t: 'st', d: game.discrete() }); dirty = false; saveAll(); refreshAll(); }
   snapT -= dt;
   if (snapT <= 0 && game.phase === 'play') {
     Net.broadcast({ t: 'sn', s: game.snapshot(), ev: pendingEv.length ? pendingEv.splice(0) : undefined });
@@ -80,7 +108,7 @@ function handleEvents(list) {
     else if (k === 'sell') sfx('sell');
     else if (k === 'freeze') { const b = game.enemies.find(x => x.boss); sfx('freeze'); toast(`${b ? D.BOSSES[b.k].name : 'The boss'} ${b && b.k === 'magmaw' ? 'scorched' : 'froze'} nearby creatures!`); }
     else if (k === 'shield') { if (Math.random() < .5) toast('Stormcaller raised a storm shield! (2s)'); }
-    else if (k === 'rare' || k === 'mythic') { const S = D.SPECIES[a]; toast(`${k === 'rare' ? 'Rare' : 'Mythic'} creature unlocked: ${S.names[0]}! Find it in the shop.`, 5); sfx('evolve'); }
+    else if (k === 'bought') sfx('evolve');
     else if (k === 'shift') { const b = game.enemies.find(x => x.boss); if (b) toast(`Prismalith shifted to ${D.TYPE_INFO[b.types[0]].name}!`); sfx('boss'); }
     else if (k === 'bossdown') { toast('Boss defeated!'); sfx('win'); }
     else if (k === 'waveclear') { if (+a === level().waves.length - 1) continue; toast(`Wave ${+a + 1} cleared! +${D.waveBonus(game.level, +a)} coins each`); }
@@ -144,8 +172,9 @@ function buildBg() {
   }
   // spawn caves (one per route) and the fort at the exit
   const e = map.pts[map.pts.length - 1];
-  for (const R of map.routes) { const s = R.pts[0]; x.fillStyle = '#1a1420'; x.beginPath(); x.arc((s.x < 0 ? s.x + .5 : s.x) * TS, (s.y < 0 ? s.y + .5 : s.y) * TS, 18, 0, 7); x.fill(); }
-  const fx = Math.min(COLS - 1, Math.floor(e.x - .5)) * TS, fy = Math.min(ROWS - 1, Math.floor(e.y)) * TS - 8;
+  const edge = (v, n) => v < 0 ? v + .5 : v > n ? v - .5 : v, clampI = (v, n) => Math.max(0, Math.min(n - 1, v));
+  for (const R of map.routes) { const s = R.pts[0]; x.fillStyle = '#1a1420'; x.beginPath(); x.arc(edge(s.x, map.cols) * TS, edge(s.y, map.rows) * TS, 18, 0, 7); x.fill(); }
+  const fx = clampI(Math.floor(e.x - .5), map.cols) * TS, fy = clampI(Math.floor(e.y), map.rows) * TS - 8;
   x.fillStyle = '#7a4a2a'; x.fillRect(fx + 4, fy, 32, 44); x.fillStyle = '#5a321a';
   for (let i = 0; i < 4; i++) x.fillRect(fx + 4 + i * 8, fy - 6, 6, 8);
   x.fillStyle = '#2a1a10'; x.fillRect(fx + 13, fy + 22, 14, 22);
@@ -177,7 +206,7 @@ function draw() {
     ctx.drawImage(sp, -sp.width * PX / 2, -sp.height * PX + sq + 6, sp.width * PX, sp.height * PX - sq);
     ctx.restore();
     if (t.frozen > 0) { ctx.fillStyle = '#a8e8ff88'; ctx.fillRect(X - 18, Y - 22, 36, 38); }
-    if (t.owner === me && t.lvl < D.MAX_LVL && t.xp >= D.xpNeed(t.lvl)) {
+    if (t.owner === me && t.lvl < D.maxLvl(t.sp) && t.xp >= D.xpNeed(t.lvl)) {
       const yy = Y - 30 + Math.sin(tNow * 6) * 2;
       ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.moveTo(X + 10, yy - 6); ctx.lineTo(X + 16, yy + 2); ctx.lineTo(X + 4, yy + 2); ctx.fill();
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.stroke();
@@ -236,11 +265,11 @@ function draw() {
   }
   // placement ghost
   if (ui.sel && ui.hover && game.phase === 'play') {
-    const sp = ui.sel.box != null ? (P().box[ui.sel.box] || {}).sp : ui.sel.sp;
-    if (sp) {
-      const { c, r } = ui.hover, ok = game.tileFree(c, r, sp), X = (c + .5) * TS, Y = (r + .5) * TS;
-      ring(X / TS, Y / TS, D.SPECIES[sp].range + (ui.sel.box != null && D.stageOf(P().box[ui.sel.box].lvl) > 1 ? .3 * (D.stageOf(P().box[ui.sel.box].lvl) - 1) : 0), ok ? '#ffffffaa' : '#ff5a5aaa', ok ? '#ffffff14' : '#ff5a5a22');
-      ctx.globalAlpha = .7; const s = towerSprite(sp, ui.sel.box != null ? D.stageOf(P().box[ui.sel.box].lvl) : 1);
+    const sp = ui.sel.sp, o = P() && P().own[sp];
+    if (sp && o) {
+      const { c, r } = ui.hover, ok = game.tileFree(c, r, sp), X = (c + .5) * TS, Y = (r + .5) * TS, st = D.stageOf(o.lvl);
+      ring(X / TS, Y / TS, D.SPECIES[sp].range + .3 * (st - 1), ok ? '#ffffffaa' : '#ff5a5aaa', ok ? '#ffffff14' : '#ff5a5a22');
+      ctx.globalAlpha = .7; const s = towerSprite(sp, st);
       ctx.drawImage(s, X - s.width * PX / 2, Y + 22 - s.height * PX, s.width * PX, s.height * PX); ctx.globalAlpha = 1;
       if (!ok) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 3; ctx.strokeRect(c * TS + 2, r * TS + 2, TS - 4, TS - 4); }
     }
@@ -291,12 +320,12 @@ cv.addEventListener('click', ev => {
   const { c, r } = tileAt(ev);
   const t = game.towers.find(x => x.c === c && x.r === r);
   if (ui.sel) {
-    const p = P(); const sp = ui.sel.box != null ? (p.box[ui.sel.box] || {}).sp : ui.sel.sp;
-    if (!sp) { ui.sel = null; return; }
+    const p = P(); const sp = ui.sel.sp;
+    if (!sp || !p.own[sp] || game.onField(me, sp)) { ui.sel = null; return; }
     if (!game.tileFree(c, r, sp)) { if (t) { ui.sel = null; ui.tower = t.id; renderPanel(true); } else toast("Can't place there"); return; }
-    if (ui.sel.box == null && p.money < D.SPECIES[sp].cost) { toast('Not enough coins'); return; }
-    send({ a: 'place', sp: ui.sel.sp, box: ui.sel.box, c, r });
-    if (!(ev.shiftKey && ui.sel.box == null)) ui.sel = null;
+    if (p.money < D.SPECIES[sp].cost) { toast('Not enough coins'); return; }
+    send({ a: 'place', sp, c, r });
+    ui.sel = null;
     renderPanel(true); return;
   }
   ui.tower = t ? t.id : null; ui.sellArm = 0; renderPanel(true);
@@ -308,7 +337,7 @@ addEventListener('keydown', ev => {
   if (!game || game.phase !== 'play') return;
   if (ev.key === ' ') { ev.preventDefault(); send({ a: 'wave' }); }
   if (ev.key === 'l' || ev.key === 'L') { const t = game.towers.find(x => x.id === ui.tower); if (t) send({ a: 'lvl', id: t.id }); }
-  if (/^[1-9]$/.test(ev.key)) { const av = D.SPECIES_ORDER.filter(s => game.unlocked(s)); const sp = av[+ev.key - 1]; if (sp) { ui.sel = { sp }; ui.tower = null; renderPanel(true); } }
+  if (/^[1-9]$/.test(ev.key)) { const sp = P().load[+ev.key - 1]; if (sp && !game.onField(me, sp)) { ui.sel = { sp }; ui.tower = null; renderPanel(true); } }
 });
 document.addEventListener('pointerdown', ev => {
   if (ev.button !== 0) return;
@@ -316,7 +345,9 @@ document.addEventListener('pointerdown', ev => {
   const a = el.dataset.act, id = el.dataset.id != null ? +el.dataset.id : null;
   sfx('click');
   if (a === 'buy') { ui.sel = { sp: el.dataset.sp }; ui.tower = null; }
-  else if (a === 'box') { ui.sel = { box: +el.dataset.i }; ui.tower = null; }
+  else if (a === 'buysp') { if (ui.buyArm === el.dataset.sp) { send({ a: 'buysp', sp: el.dataset.sp }); ui.buyArm = null; } else ui.buyArm = el.dataset.sp; setTimeout(syncModal, 0); }
+  else if (a === 'load') send({ a: 'load', sp: el.dataset.sp });
+  else if (a === 'stage') ctl('stage', +el.dataset.v);
   else if (a === 'up') send({ a: 'up', id, path: el.dataset.path });
   else if (a === 'lvl') send({ a: 'lvl', id });
   else if (a === 'lens') send({ a: 'lens', id });
@@ -331,6 +362,7 @@ document.addEventListener('pointerdown', ev => {
 });
 document.addEventListener('change', ev => {
   if (ev.target.id === 'selMode') send({ a: 'mode', id: ui.tower, mode: ev.target.value });
+  if (ev.target.id === 'selStage') ctl('stage', +ev.target.value);
 });
 $('#btnWave').onclick = () => send({ a: 'wave' });
 $('#chkAuto').onchange = ev => send({ a: 'auto', v: ev.target.checked });
@@ -353,7 +385,7 @@ function canStart() { return game.phase === 'play' && game.waveIdx < level().wav
 function renderTop() {
   if (!game) return;
   const L = level();
-  $('#lvlname').textContent = `L${game.level + 1} · ${L.name}`;
+  $('#lvlname').textContent = `S${game.level + 1} · ${L.name}`;
   $('#wavebox').textContent = `Wave ${Math.min(game.waveIdx, L.waves.length)}/${L.waves.length}`;
   $('#lives').textContent = '♥ ' + game.lives;
   $('#coins').textContent = '● ' + (P() ? Math.floor(P().money) : 0);
@@ -390,37 +422,27 @@ function effHint(type) {
 }
 function shopPanel() {
   const p = P(); if (!p) return '';
-  let h = '';
-  if (p.box.length) {
-    h += `<h3>Your box (free to place)</h3><div class="grid">` + p.box.map((b, i) => `<div class="card ${ui.sel && ui.sel.box === i ? 'sel' : ''}" data-act="box" data-i="${i}" data-tip="<b>${esc(spName(b.sp, b.lvl))}</b> Lv ${b.lvl}<br>Back from the last level. Place it for free.${b.lens ? '<br>Has Spirit Lens' : ''}"><span class="lv">${b.lvl}</span><img src="${img(towerSprite(b.sp, D.stageOf(b.lvl)))}"><div>${esc(spName(b.sp, b.lvl))}</div></div>`).join('') + '</div>';
-  }
-  const card = sp => {
-    const S = D.SPECIES[sp], owned = S.rare && game.ownsRare(me, sp), un = game.unlocked(sp) && !owned, hint = un ? effHint(S.type) : '';
-    return `<div class="card ${un ? '' : 'locked'} ${S.rare ? 'rare' : ''} ${p.money < S.cost ? 'poor' : ''} ${ui.sel && ui.sel.sp === sp ? 'sel' : ''}" ${un ? `data-act="buy" data-sp="${sp}"` : ''} data-tip="${esc(spTip(sp, owned))}">${hint ? `<span class="star">${hint}</span>` : ''}<span class="role">${esc(S.role || '')}</span><img src="${img(towerSprite(sp, 1))}"><div>${S.names[0]}</div>${chip(S.type)}${S.type2 ? chip(S.type2) : ''} <span class="cost">${S.cost}</span></div>`;
+  if (game.phase !== 'play') return `<h3>Creatures</h3><p class="muted">Pick your loadout in camp.</p>`;
+  const card = (sp, i) => {
+    const S = D.SPECIES[sp], o = p.own[sp], on = game.onField(me, sp), hint = on ? '' : effHint(S.type);
+    return `<div class="card ${on ? 'locked' : ''} ${D.isSpecial(sp) ? 'rare' : ''} ${!on && p.money < S.cost ? 'poor' : ''} ${ui.sel && ui.sel.sp === sp ? 'sel' : ''}" ${on ? '' : `data-act="buy" data-sp="${sp}"`} data-tip="${esc(spTip(sp))}">${hint ? `<span class="star">${hint}</span>` : ''}<span class="lv">${o.lvl}</span><span class="role">${i + 1} · ${esc(S.role || '')}</span><img src="${img(towerSprite(sp, D.stageOf(o.lvl)))}"><div>${esc(spName(sp, o.lvl))}</div>${chip(S.type)}${S.type2 ? chip(S.type2) : ''} <span class="cost">${on ? 'placed' : S.cost}</span></div>`;
   };
-  const normal = D.SPECIES_ORDER.filter(s => !D.SPECIES[s].rare), rares = D.SPECIES_ORDER.filter(s => D.SPECIES[s].rare);
-  h += `<h3>Creatures</h3><div class="grid">` + normal.map(card).join('') + '</div>';
-  h += `<h3>Rare &amp; mythic (${game.rare.length}/${rares.length})</h3><div class="grid">` + rares.map(sp => game.rare.includes(sp) ? card(sp) : `<div class="card locked" data-tip="${esc(rareHint(sp))}"><span class="q">?</span><div>???</div></div>`).join('') + '</div>';
-  h += '<p class="muted">Click a creature, then a grass tile. Hold <span class="kbd">Shift</span> to place more. ★ = super effective vs the next wave. ∅ = something in it is immune. <span class="kbd">Space</span> starts a wave, <span class="kbd">Esc</span> cancels.</p>';
-  return h;
+  return `<h3>Your loadout</h3><div class="grid">${p.load.map(card).join('')}</div>
+    <p class="muted">You own one of each creature: place it once (coins), level it with XP. Every creature on the field gets an equal share of the team's XP. ★ = super effective vs the next wave. Keys <span class="kbd">1</span>–<span class="kbd">8</span> pick, <span class="kbd">Space</span> starts a wave.</p>`;
 }
 const RANGE_NAME = { short: 'Short', medium: 'Medium', long: 'Long', 'very long': 'Very long' };
-function rareHint(sp) {
-  const S = D.SPECIES[sp];
-  if (S.rare === 'flawless') return `<b>Mythic</b><br>Clear level 3 or later without losing a single life to unlock the next mythic creature.`;
-  const B = D.BOSSES[S.rare], li = D.LEVELS.findIndex(L => L.waves.some(w => w.some(g => g.k === S.rare)));
-  return `<b>Rare</b><br>Defeat <b>${esc(B.name)}</b> (level ${li + 1}) to unlock this creature for the rest of the run.`;
-}
-function spTip(sp, owned) {
-  const S = D.SPECIES[sp], un = game.unlocked(sp);
+const ATK_NAME = { proj: 'shots', snipe: 'instant snipe', melee: 'melee', chain: 'chain lightning', pulse: 'area pulse', beam: 'piercing beam' };
+function spTip(sp, extra) {
+  const S = D.SPECIES[sp], p = P(), o = p && p.own[sp];
   const strong = [...new Set([S.type, S.type2].filter(Boolean).flatMap(a => D.TYPES.filter(d => D.eff(a, [d]) > 1)))];
-  return `<b>${S.names[0]}</b> ${chip(S.type)}${S.type2 ? chip(S.type2) : ''} <i>${esc(S.role || '')}</i><br>${esc(S.blurb)}<br>Range: ${RANGE_NAME[D.rangeClass(S.range)]} (${S.range}) · ${S.atk === 'proj' ? 'shots' : S.atk === 'snipe' ? 'instant snipe' : S.atk === 'melee' ? 'melee' : S.atk === 'chain' ? 'chain lightning' : S.atk === 'pulse' ? 'area pulse' : 'piercing beam'}<br>Evolves: ${S.names.join(' → ')}<br>Strong vs: ${strong.map(d => chip(d)).join(' ') || 'nothing'}${S.type2 ? '<br>Dual type: uses whichever type hits harder.' : ''}${S.type === 'water' || S.type === 'ice' ? '<br>Can stand on water.' : ''}${S.rare ? '<br><i>One per trainer.</i>' : ''}${owned ? '<br><i>You already have this one.</i>' : ''}${un || S.rare ? '' : `<br><i>Unlocks on level ${S.unlock}</i>`}`;
+  const lim = [D.isSpecial(sp) && 'Max 1 rare or mythic per loadout.', D.isSniper(sp) && 'Max 1 sniper per loadout.', D.isSupport(sp) && 'Max 1 support per loadout.'].filter(Boolean);
+  return `<b>${S.names[0]}</b> ${chip(S.type)}${S.type2 ? chip(S.type2) : ''} <i>${esc(S.role || '')}</i><br><b>${D.TIER[S.tier].name}</b> · level cap ${S.cap}${o ? ` · yours: <b>Lv ${o.lvl}</b>` : ` · ♦${S.price}`}<br>${esc(S.blurb)}<br>Range: ${RANGE_NAME[D.rangeClass(S.range)]} (${S.range}) · ${ATK_NAME[S.atk] || S.atk} · ${S.cost} coins to place<br>Evolves: ${S.names.join(' → ')} (Lv ${D.EVO[0]}, Lv ${D.EVO[1]})<br>Strong vs: ${strong.map(d => chip(d)).join(' ') || 'nothing (Normal hits everything for ${Math.round(D.NEUTRAL_NORMAL * 100)}%)'}${S.type2 ? '<br>Dual type: uses whichever type hits harder.' : ''}${S.type === 'water' || S.type === 'ice' ? '<br>Can stand on water.' : ''}${lim.length ? '<br><i>' + lim.join(' ') + '</i>' : ''}${extra ? '<br><b style="color:#ff9a7a">' + esc(extra) + '</b>' : ''}`;
 }
 function towerPanel(t) {
   const S = t.S, sp = D.SPECIES[t.sp], owner = game.players[t.owner], mine = t.owner === me, p = P();
-  const need = D.xpNeed(t.lvl), can = t.lvl < D.MAX_LVL && t.xp >= need;
+  const cap = D.maxLvl(t.sp), need = D.xpNeed(t.lvl), can = t.lvl < cap && t.xp >= need;
   let h = `<div class="tw-head"><img src="${img(towerSprite(t.sp, D.stageOf(t.lvl)), 3)}"><div><div class="tw-name">${esc(spName(t.sp, t.lvl))}</div>${chip(sp.type)}${sp.type2 ? chip(sp.type2) : ''} <span class="muted">${esc(sp.role || '')}</span> <b>Lv ${t.lvl}</b>${S.detect ? ' <span class="chip" style="background:#2a8aa0">GHOST-SIGHT</span>' : ''}<div class="muted">Trainer: <span style="color:${owner ? owner.color : '#aaa'}">${esc(owner ? owner.name : '?')}</span> · ${t.kills} KOs</div></div></div>`;
-  h += `<div class="xpbar"><div style="width:${t.lvl >= D.MAX_LVL ? 100 : Math.min(100, t.xp / need * 100)}%"></div></div><div class="row muted">XP ${Math.floor(t.xp)}/${t.lvl >= D.MAX_LVL ? 'MAX' : need}${t.lvl < 6 ? ' · evolves at Lv 6' : t.lvl < 12 ? ' · evolves at Lv 12' : ''}`;
+  h += `<div class="xpbar"><div style="width:${t.lvl >= cap ? 100 : Math.min(100, t.xp / need * 100)}%"></div></div><div class="row muted">XP ${Math.floor(t.xp)}/${t.lvl >= cap ? 'MAX' : need} · cap Lv ${cap}${t.lvl < D.EVO[0] ? ` · evolves at Lv ${D.EVO[0]}` : t.lvl < D.EVO[1] ? ` · evolves at Lv ${D.EVO[1]}` : ''}`;
   if (mine) h += ` <button class="btn ${can ? 'gold' : ''} small" data-act="lvl" data-id="${t.id}" ${can ? '' : 'disabled'}>Level up ▲</button>`;
   h += '</div>';
   const dps = S.dmg * S.rate * (S.atk === 'proj' ? S.multi : S.atk === 'melee' ? S.multi : 1);
@@ -447,7 +469,7 @@ function towerPanel(t) {
       sp[path].forEach((u, i) => {
         const owned = t[path] > i, next = t[path] === i, cost = D.upCost(t.sp, i);
         let why = '';
-        if (next) { if (i >= 2 && t[other] >= 3) why = 'Other path is maxed'; else if (i === 2 && D.stageOf(t.lvl) < 2) why = 'Needs evolution (Lv 6)'; else if (p.money < cost) why = 'Not enough coins'; }
+        if (next) { if (i >= 2 && t[other] >= 3) why = 'Other path is maxed'; else if (i === 2 && D.stageOf(t.lvl) < 2) why = `Needs evolution (Lv ${D.EVO[0]})`; else if (p.money < cost) why = 'Not enough coins'; }
         else if (i === 2 && t[other] >= 3) why = 'Other path is maxed';
         const cls = owned ? 'own' : next && !why ? 'can' : 'no';
         h += `<div class="up ${cls}" ${cls === 'can' ? `data-act="up" data-id="${t.id}" data-path="${path}"` : ''}><b>${esc(u.n)}</b>${esc(u.d)}<br>${owned ? '✔ learned' : `<span class="c">● ${cost}</span>${why ? ' · ' + why : ''}`}</div>`;
@@ -456,8 +478,7 @@ function towerPanel(t) {
     }
     h += '</div><div class="muted">Only one path can reach tier 3.</div><div class="row">';
     if (!S.detect) h += `<button class="btn blue small" data-act="lens" data-id="${t.id}" ${p.money >= D.LENS_COST ? '' : 'disabled'} data-tip="Lets this creature see and hit hidden Ghosts. Its hits also reveal them to everyone for 2s.">Spirit Lens ● ${D.LENS_COST}</button>`;
-    h += `<button class="btn warn small" data-act="sell" data-id="${t.id}">${ui.sellArm === t.id ? 'Confirm sell' : 'Release'} ● ${Math.floor(t.spent * .7)}</button></div>`;
-    if (t.spent === 0) h += '<div class="muted">Released box creatures are gone for the rest of the run.</div>';
+    h += `<button class="btn warn small" data-act="sell" data-id="${t.id}" data-tip="Back to your loadout with its level and XP. Refunds 70% of the coins spent.">${ui.sellArm === t.id ? 'Confirm recall' : 'Recall'} +● ${Math.floor(t.spent * .7)}</button></div>`;
   }
   return h;
 }
@@ -482,67 +503,87 @@ function wavesTable(L, cur) {
 function showWaves() {
   if (!game) return;
   const L = level();
-  showModal(`<button class="x" data-act="close" title="Close (Esc)">✕</button><h1>Level ${game.level + 1}: ${esc(L.name)}</h1>
-    <p class="muted">Wave ${Math.min(game.waveIdx, L.waves.length)}/${L.waves.length} done. ◀ marks the next wave. Leaks combo: in each wave the 1st–3rd leaks cost 1×, the 4th–6th 2×, the 7th–9th 3×…</p>
+  showModal(`<button class="x" data-act="close" title="Close (Esc)">✕</button><h1>Stage ${game.level + 1}: ${esc(L.name)}</h1>
+    <p class="muted">Wave ${Math.min(game.waveIdx, L.waves.length)}/${L.waves.length} done. ◀ marks the next wave. Only ×2 hits do full damage (neutral ${Math.round(D.NEUTRAL * 100)}%, plain Normal enemies take full neutral damage). Leaks combo: in each wave the 1st–3rd leaks cost 1×, the 4th–6th 2×, the 7th–9th 3×…</p>
     ${wavesTable(L, game.phase === 'play' ? game.waveIdx : -1)}
     <p><button class="btn" data-act="close">Close</button></p>`, 'chart');
 }
-function rareLine(L) {
-  const bits = [];
-  for (const w of L.waves) for (const g of w) { const sp = D.BOSS_DROP[g.k]; if (sp && !game.rare.includes(sp)) bits.push(`Defeat <b>${esc(D.BOSSES[g.k].name)}</b> to unlock a rare ${chip(D.SPECIES[sp].type)}${chip(D.SPECIES[sp].type2)} creature.`); }
-  if (game.level >= 2 && D.MYTHIC_ORDER.some(s => !game.rare.includes(s))) bits.push('Clear this level without losing a life to unlock a <b>mythic</b> creature.');
-  return bits.length ? `<p class="rare-line">★ ${bits.join(' ')}</p>` : '';
-}
 let modalKey = '';
-function showModal(html, key) { $('#modalbox').innerHTML = html; $('#modal').classList.remove('hidden'); modalKey = key || 'x'; }
+// keep: re-render without losing the scroll position (camp screen updates while you browse it)
+function showModal(html, key, keep) {
+  const box = $('#modalbox'), top = box.scrollTop;
+  box.innerHTML = html; box.classList.toggle('wide', key && key.startsWith('brief'));
+  $('#modal').classList.remove('hidden'); modalKey = key || 'x';
+  if (keep) box.scrollTop = top;
+}
 function hideModal() { $('#modal').classList.add('hidden'); modalKey = ''; }
+const counters = (sp, L) => { const S = D.SPECIES[sp]; const ts = new Set(L.waves.flat().flatMap(g => { const B = D.BOSSES[g.k]; return B ? (B.shift || [B.types.join('/')]) : [g.k]; })); let n = 0; for (const t of ts) { const d = t.split('/'); if (Math.max(D.eff(S.type, d), S.type2 ? D.eff(S.type2, d) : 0) >= 2) n++; } return n; };
+function campHTML() {
+  const L = level(), p = P(), host = game.auth, li = game.level, slots = D.slotsFor(li), ps = Object.values(game.players);
+  const hb = Math.min(D.LEVELS.length - 1, game.players.h ? game.players.h.best : 0);
+  const card = (sp, kind) => {
+    const S = D.SPECIES[sp], o = p.own[sp], k = counters(sp, L);
+    let act = '', cls = '', foot = '', why = '';
+    if (kind === 'in') { act = `data-act="load" data-sp="${sp}"`; foot = `Lv ${o.lvl}<small>/${S.cap}</small>`; }
+    else if (kind === 'own') { why = D.loadoutProblem(p.load, sp, li); act = why ? '' : `data-act="load" data-sp="${sp}"`; cls = why ? 'poor' : ''; foot = `Lv ${o.lvl}<small>/${S.cap}</small>`; }
+    else {
+      const lock = p.best < S.req, poor = p.d < S.price;
+      why = lock ? `Clear stage ${S.req} to buy` : poor ? 'Not enough diamonds' : ui.buyArm === sp ? 'Click again to buy' : '';
+      act = lock || poor ? '' : `data-act="buysp" data-sp="${sp}"`; cls = lock ? 'locked' : poor ? 'poor' : ui.buyArm === sp ? 'sel' : '';
+      foot = lock ? `🔒 ${S.req}` : `♦${S.price}`;
+    }
+    const stg = o ? D.stageOf(o.lvl) : 1;
+    return `<div class="card ${cls} ${D.isSpecial(sp) ? 'rare' : ''}" ${act} data-tip="${esc(spTip(sp, why))}">${k ? `<span class="star" title="counters ${k} enemy types here">★${k > 1 ? k : ''}</span>` : ''}<span class="role">${D.TIER[S.tier].name}</span><img src="${img(towerSprite(sp, stg))}"><div>${esc(o ? spName(sp, o.lvl) : S.names[0])}</div>${chip(S.type)}${S.type2 ? chip(S.type2) : ''} <span class="cost">${foot}</span></div>`;
+  };
+  const owned = D.SPECIES_ORDER.filter(s => p.own[s] && !p.load.includes(s));
+  const shop = D.SPECIES_ORDER.filter(s => !p.own[s]).sort((a, b) => D.SPECIES[a].req - D.SPECIES[b].req || D.SPECIES[a].price - D.SPECIES[b].price);
+  const picker = host ? `<div class="row"><button class="btn small" data-act="stage" data-v="${li - 1}" ${li <= 0 ? 'disabled' : ''}>◀</button>
+    <select id="selStage">${D.LEVELS.slice(0, hb + 1).map((S, i) => `<option value="${i}" ${i === li ? 'selected' : ''}>Stage ${i + 1}: ${esc(S.name)}${i === hb && hb === (game.players.h.best) ? ' (new)' : ''}</option>`).join('')}</select>
+    <button class="btn small" data-act="stage" data-v="${li + 1}" ${li >= hb ? 'disabled' : ''}>▶</button><span class="muted">You can replay any cleared stage to train creatures.</span></div>` : '';
+  const plist = ps.map(q => `<div class="player"><span class="dot" style="background:${q.color}"></span><b>${esc(q.name)}</b>${q.id === me ? ' (you)' : ''} <span class="muted">♦${q.d} · ${q.best} cleared</span> ${q.ready ? '<span style="color:#5ad16a">ready ✔</span>' : '<span class="muted">choosing…</span>'}<span class="m">${q.load.map(s => `<img class="mini" src="${img(towerSprite(s, D.stageOf(q.own[s].lvl)))}" data-tip="${esc(spName(s, q.own[s].lvl))} Lv ${q.own[s].lvl}">`).join('')}</span></div>`).join('');
+  return `<h1>Stage ${li + 1}/${D.LEVELS.length}: ${esc(L.name)}</h1>${picker}
+    <p class="muted">Bring up to <b>${slots}</b> creatures (more slots on later stages). Max 1 rare or mythic, 1 sniper and 1 support each. Only <b>super effective (×2)</b> hits do full damage; neutral hits do ${Math.round(D.NEUTRAL * 100)}%. Starting coins: ${L.start}. Clear it for ♦${D.diamondsFor(li, li >= p.best)} each${li >= p.best ? ' (first clear)' : ' (replay)'}.</p>
+    <div class="campcols"><div><h3>Waves</h3>${wavesTable(L, -1)}</div><div>
+      <h3>Your loadout (${p.load.length}/${slots})</h3><div class="grid">${p.load.map(s => card(s, 'in')).join('') || '<span class="muted">Click your creatures below to bring them.</span>'}</div>
+      <h3>Your creatures</h3><div class="grid">${owned.map(s => card(s, 'own')).join('') || '<span class="muted">All of them are in your loadout.</span>'}</div>
+      <h3>Shop <span class="dia">♦ ${p.d}</span></h3><div class="grid">${shop.map(s => card(s, 'shop')).join('') || '<span class="muted">You own every creature!</span>'}</div>
+      <p class="muted">★ = hits enemy types in this stage ×2. Diamonds come from clearing stages; creatures are yours for good.</p></div></div>
+    <h3>Trainers</h3>${plist}
+    <div class="row"><button class="btn ${p.ready ? '' : 'go'}" data-act="ready">${p.ready ? 'Not ready' : "I'm ready"}</button>
+    ${host ? `<button class="btn gold" data-act="ctl" data-v="begin" ${p.load.length ? '' : 'disabled'}>Start stage (${ps.filter(x => x.ready).length}/${ps.length} ready) ▶</button>` : '<span class="muted">The host starts the stage.</span>'}
+    <button class="btn small" id="bChart2">Type chart</button></div>`;
+}
 function syncModal() {
   if (!game) return;
   if (modalKey === 'chart' || modalKey === 'dc') return;
   const ph = game.phase;
   if (ph === 'play') { if (modalKey) hideModal(); lastPhase = ph; return; }
-  const key = ph + game.level + JSON.stringify(Object.values(game.players).map(p => [p.name, p.ready, p.focus])) + Net.code;
+  const key = ph + game.level + JSON.stringify(Object.values(game.players).map(p => [p.name, p.ready, p.d, p.load, p.best, Object.entries(p.own).map(([k, o]) => k + o.lvl)])) + Net.code + (ui.buyArm || '');
   if (key === modalKey) return;
-  if (ph !== lastPhase) { if (ph === 'won') sfx('win'); if (ph === 'lost') sfx('lose'); if (ph === 'victory') sfx('win'); }
+  const same = modalKey.slice(0, 5) === key.slice(0, 5);
+  if (ph !== lastPhase) { if (ph === 'won') sfx('win'); if (ph === 'lost') sfx('lose'); }
   lastPhase = ph;
-  const host = game.auth;
-  const ps = Object.values(game.players);
-  const plist = ps.map(p => `<div class="player"><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b>${p.id === me ? ' (you)' : ''}${ph === 'brief' ? (p.ready ? ' <span style="color:#5ad16a">ready ✔</span>' : ' <span class="muted">getting ready…</span>') : ''}<span class="m">${p.focus.map(t => chip(t)).join('')}</span></div>`).join('');
+  const host = game.auth, ps = Object.values(game.players), p = P();
+  const plist = ps.map(q => `<div class="player"><span class="dot" style="background:${q.color}"></span><b>${esc(q.name)}</b>${q.id === me ? ' (you)' : ''}<span class="m muted">♦${q.d} · ${Object.keys(q.own).length} creatures · ${q.best} stages cleared</span></div>`).join('');
   let h = '';
   if (ph === 'lobby') {
     const link = Net.code ? `${location.origin}${location.pathname}?join=${Net.code}` : '';
-    h = `<h1>CRITTERFORT</h1>${Net.code ? `<h2>Game code: <span style="letter-spacing:4px">${Net.code}</span></h2><div class="row"><input type="text" readonly value="${link}" style="width:360px" onclick="this.select()"><button class="btn small" onclick="navigator.clipboard.writeText('${link}')">Copy invite link</button></div>` : '<h2>Solo run</h2>'}
+    h = `<h1>CRITTERFORT</h1>${Net.code ? `<h2>Game code: <span style="letter-spacing:4px">${Net.code}</span></h2><div class="row"><input type="text" readonly value="${link}" style="width:360px" onclick="this.select()"><button class="btn small" onclick="navigator.clipboard.writeText('${link}')">Copy invite link</button></div><p class="muted">This code stays the same every time you host, so friends can reuse the link.</p>` : '<h2>Solo</h2>'}
       <h3>Trainers (${ps.length}/4)</h3>${plist}
-      <p class="muted">Enemy HP grows with the number of trainers. Everyone earns the same coins from every KO and wave, so plan purchases together.</p>
-      ${host ? `<button class="btn go" data-act="ctl" data-v="start">Start the run ▶</button>` : '<p>Waiting for the host to start…</p>'}`;
+      <p class="muted">Progress is saved on the host's computer under each trainer's name: join with the same name to pick up where you left off. Enemy HP grows with the number of trainers; everyone earns the same coins.</p>
+      ${host ? `<button class="btn go" data-act="ctl" data-v="start">To camp ▶</button>` : '<p>Waiting for the host…</p>'}`;
   } else if (ph === 'brief') {
-    const L = level();
-    const newSp = L.unlocks.map(sp => `<div class="card" style="width:96px" data-tip="${esc(D.SPECIES[sp].blurb)}"><img src="${img(towerSprite(sp, 1))}"><div>${D.SPECIES[sp].names[0]}</div>${chip(D.SPECIES[sp].type)}</div>`).join('');
-    const p = P();
-    h = `<h1>Level ${game.level + 1}: ${esc(L.name)}</h1>
-      ${L.unlocks.length ? `<h3>New creatures</h3><div class="row">${newSp}</div>` : ''}
-      ${rareLine(L)}
-      <h3>Waves: clear all ${L.waves.length} to move on</h3>
-      ${wavesTable(L, -1)}
-      <h3>Claim your focus types</h3><div class="row focus">${D.TYPES.map(t => chip(t, '', p.focus.includes(t) ? '' : 'dim').replace('<span', `<span data-act="focus" data-type="${t}"`)).join(' ')}</div>
-      <p class="muted">Split the elements between you so every wave has a counter. Starting coins: ${L.start} each.${ps.some(x => x.box.length) ? ' Creatures from earlier levels wait in your boxes.' : ''}</p>
-      <h3>Trainers</h3>${plist}
-      <div class="row"><button class="btn ${p.ready ? '' : 'go'}" data-act="ready">${p.ready ? 'Not ready' : "I'm ready"}</button>
-      ${host ? `<button class="btn gold" data-act="ctl" data-v="begin">Start level (${ps.filter(x => x.ready).length}/${ps.length} ready) ▶</button>` : '<span class="muted">The host starts the level.</span>'}
-      <button class="btn small" id="bChart2">Type chart</button></div>`;
-  } else if (ph === 'won') {
-    const got = game.rare.filter(s => !game.rareStart.includes(s));
-    h = `<h1>Level clear!</h1>${got.map(s => `<div class="row"><img src="${img(towerSprite(s, 1), 3)}"><b>${D.SPECIES[s].rare === 'flawless' ? 'Flawless! Mythic' : 'Rare'} creature unlocked: ${esc(D.SPECIES[s].names[0])}</b></div>`).join('')}<p>${esc(level().name)} is safe. Your creatures go back to your box and keep their levels and XP. Learned moves are reset.</p>${plist}
-      ${host ? '<button class="btn go" data-act="ctl" data-v="next">Next level ▶</button>' : '<p>Waiting for the host…</p>'}`;
-  } else if (ph === 'lost') {
-    h = `<h1>The fort fell…</h1><p>${game.lives <= 0 ? 'Too many critters got through.' : ''} Retry the level with the creatures you started it with.</p>
-      ${host ? '<button class="btn gold" data-act="ctl" data-v="retry">Retry level ↻</button>' : '<p>Waiting for the host…</p>'}`;
-  } else if (ph === 'victory') {
-    h = `<h1>Critterfort stands!</h1><p>You cleared all ${D.LEVELS.length} levels. Legendary trainers!</p>${plist}
-      ${host ? '<button class="btn go" data-act="ctl" data-v="newrun">New run ▶</button>' : ''}`;
+    h = campHTML();
+  } else if (ph === 'won' || ph === 'lost') {
+    const r = game.result || {}, g = r.gain && r.gain[me];
+    const mine = p ? p.load.map(s => `<div class="card" style="width:92px"><span class="lv">${p.own[s].lvl}</span><img src="${img(towerSprite(s, D.stageOf(p.own[s].lvl)))}"><div>${esc(spName(s, p.own[s].lvl))}</div><small class="muted">${Math.floor(p.own[s].xp)}/${D.xpNeed(p.own[s].lvl)} XP</small></div>`).join('') : '';
+    h = ph === 'won'
+      ? `<h1>Stage ${game.level + 1} clear!</h1><p>${g ? `<b class="dia">+♦${g.d}</b> diamonds${g.first ? ' (first clear)' : ' (replay)'}. ` : ''}${esc(level().name)} is safe.${game.level + 1 >= D.LEVELS.length ? ' That was the final stage. Legendary trainers!' : ''}</p>`
+      : `<h1>The fort fell…</h1><p>Your creatures keep the XP they earned. Level them up, change your loadout or buy counters, or replay an easier stage to train.</p>`;
+    h += `<h3>Your creatures</h3><div class="row">${mine}</div>${plist}${host ? `<button class="btn go" data-act="ctl" data-v="camp">Back to camp ▶</button>` : '<p>Waiting for the host…</p>'}`;
   }
-  showModal(h, key);
-  const c2 = $('#bChart2'); if (c2) c2.onclick = () => { const back = modalKey; showModal(chartHTML() + '<p><button class="btn" id="bBack">Back</button></p>', 'chart'); $('#bBack').onclick = () => { modalKey = ''; syncModal(); }; };
+  showModal(h, key, same);
+  const c2 = $('#bChart2'); if (c2) c2.onclick = () => { showModal(chartHTML() + '<p><button class="btn" id="bBack">Back</button></p>', 'chart'); $('#bBack').onclick = () => { modalKey = ''; syncModal(); }; };
 }
 function chartHTML() {
   let h = '<h2>Type chart</h2><p class="muted">Rows attack, columns defend. Green ×2, red ×½, black ×0.</p><table class="chart"><tr><th></th>' + D.TYPES.map(t => `<th style="background:${D.TYPE_INFO[t].color}">${D.TYPE_INFO[t].abbr}</th>`).join('') + '</tr>';
@@ -565,14 +606,13 @@ function title(err) {
     <div class="row"><input type="text" id="inCode" maxlength="5" placeholder="CODE" value="${esc(code)}" style="width:90px;text-transform:uppercase;letter-spacing:3px"><button class="btn blue" id="bJoin">Join game</button></div>
     <p id="err" style="color:#ff7a7a">${err ? esc(err) : ''}</p>
     <h3>How to play</h3><ul class="muted" style="margin:0;padding-left:18px">
-      <li>Place creatures beside the path. Each one has an element type.</li>
-      <li>Types use the classic matchups: ×2 super effective, ×½ resisted, ×0 immune. Neutral damage alone won't hold the later waves.</li>
-      <li>Creatures earn XP from damage. Level them up, and they evolve at Lv 6 and Lv 12.</li>
-      <li>Buy moves on two paths. Ghosts are invisible unless a creature has Ghost-sight.</li>
-      <li>Clear every wave to reach the next level. Your creatures come with you for the rest of the run.</li></ul>`, 'title');
+      <li>Buy creatures with diamonds in camp. They are yours for good, one of each, and keep their levels.</li>
+      <li>Pick a loadout for each stage, then place your creatures with coins. Only super effective (×2) hits do full damage.</li>
+      <li>All creatures on the field share XP equally. Each kind has a level cap, so starters eventually make way for stronger creatures.</li>
+      <li>60 stages. Progress is saved on the host under your name, and the host keeps the same room code.</li></ul>`, 'title');
   const nm = () => { myName = ($('#inName').value || 'Trainer').trim().slice(0, 14); localStorage.setItem('cf_name', myName); };
   $('#bSolo').onclick = () => { nm(); Net.offline(); setupHost(); };
-  $('#bHost').onclick = async () => { nm(); $('#err').textContent = 'Opening a room…'; try { await Net.host(); setupHost(); } catch (e) { $('#err').textContent = 'Could not host: ' + (e.message || e.type || e); } };
+  $('#bHost').onclick = async () => { nm(); $('#err').textContent = 'Opening a room…'; try { await Net.host(roomCode()); setupHost(); } catch (e) { $('#err').textContent = 'Could not host: ' + (e.message || e.type || e); } };
   $('#bJoin').onclick = async () => {
     nm(); const c = $('#inCode').value.trim().toUpperCase(); if (c.length < 4) { $('#err').textContent = 'Enter the 5-letter code.'; return; }
     $('#err').textContent = 'Connecting…';
@@ -581,11 +621,13 @@ function title(err) {
 }
 
 fitCanvas();
-// dev shortcut: ?solo=3 jumps into level 3 solo, ?rich gives coins
+// dev shortcuts: ?solo=3 opens camp on stage 3; &all owns every creature at Lv 10 (not saved); &play starts it; &rich gives coins
 if (params.get('solo')) {
   myName = myName || 'Dev'; Net.offline(); setupHost();
-  game.brief(Math.max(0, Math.min(D.LEVELS.length - 1, +params.get('solo') - 1))); game.begin();
-  if (params.has('rich')) game.players.h.money = 99999;
+  const li = Math.max(0, Math.min(D.LEVELS.length - 1, +params.get('solo') - 1)), p = game.players.h;
+  if (params.has('all')) { for (const s of D.SPECIES_ORDER) p.own[s] = { lvl: 10, xp: 0 }; p.best = Math.max(p.best, li); p.d = 9999; }
+  game.brief(li); if (params.has('play')) game.begin();
+  if (params.has('rich')) p.money = 99999;
   dirty = true; window.__G = game;
 } else title();
 window.__G = () => game;

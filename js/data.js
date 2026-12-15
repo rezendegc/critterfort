@@ -43,6 +43,17 @@ const C = {
 export function eff(atk, defTypes) {
   let m = 1; for (const d of defTypes) { const v = C[atk][d]; if (v !== undefined) m *= v; } return m;
 }
+// Damage actually dealt for a matchup. Super effective hits do full damage; everything else is
+// heavily reduced, so a stage is only held by creatures that hit its enemies x2.
+// Exceptions: plain Normal enemies have no weakness worth the name and take full neutral damage,
+// and Normal-type creatures are generalists whose neutral hits land harder.
+export const NEUTRAL = .15, NEUTRAL_NORMAL = .4;
+export function dmgMult(atk, defTypes) {
+  const m = eff(atk, defTypes);
+  if (m >= 2 || m === 0) return m;
+  if (defTypes.length === 1 && defTypes[0] === 'normal') return m;
+  return m * (atk === 'normal' ? NEUTRAL_NORMAL : NEUTRAL);
+}
 export function weaknesses(defTypes) { return TYPES.filter(a => eff(a, defTypes) > 1); }
 export function resists(defTypes) { return TYPES.filter(a => eff(a, defTypes) < 1); }
 
@@ -458,11 +469,54 @@ Object.assign(SPECIES.wyrmlet, { role: 'Beam' });
 export const SPECIES_ORDER = Object.keys(SPECIES);
 export const MYTHIC_ORDER = ['luckit', 'starmote', 'eclipsa'];
 export const rangeClass = r => r < 2.2 ? 'short' : r < 3.1 ? 'medium' : r < 4.6 ? 'long' : 'very long';
-export const upCost = (sp, tier) => Math.round(SPECIES[sp].cost * [0.6, 1.3, 3.2][tier] / 5) * 5;
-export const LENS_COST = 100;
-export const MAX_LVL = 15;
-export const xpNeed = lv => Math.round(60 * Math.pow(lv, 1.6));
-export const stageOf = lv => lv >= 12 ? 3 : lv >= 6 ? 2 : 1;
+
+// ---------- campaign progression ----------
+// Tier sets a creature's level cap and diamond price. req = stages you must have cleared to buy it.
+// Low tiers cap early, so starters fall behind later stages and you train newer creatures.
+export const TIER = {
+  1: { cap: 15, price: 25, name: 'Common' }, 2: { cap: 20, price: 50, name: 'Uncommon' }, 3: { cap: 26, price: 110, name: 'Skilled' },
+  4: { cap: 32, price: 200, name: 'Elite' }, 5: { cap: 40, price: 350, name: 'Champion' },
+  R: { cap: 40, price: 320, name: 'Rare' }, M: { cap: 45, price: 600, name: 'Mythic' },
+};
+const TIER_OF = {
+  plumpkit: [1, 0], wickit: [1, 0], tidepup: [1, 0], thornut: [1, 0], ampule: [1, 0], pebblin: [1, 1],
+  beetlet: [2, 2], zippip: [2, 2], moundle: [2, 2], kitefin: [2, 3], knuckub: [2, 3], haunthat: [2, 3], frostbun: [2, 4], toxitad: [2, 5], mindle: [2, 6],
+  wispurr: [3, 8], spritzel: [3, 9], snapvine: [3, 10], flurrby: [3, 11], hootle: [3, 12],
+  kilnback: [4, 15], slingcrab: [4, 16], hivlet: [4, 17], rampram: [4, 18], sporeball: [4, 20], spikadillo: [4, 21], wyrmlet: [4, 23],
+  chronotl: [5, 28], roarling: [5, 30],
+  luckit: ['M', 35], starmote: ['M', 45], eclipsa: ['M', 52],
+};
+export const STARTERS = ['wickit', 'tidepup', 'thornut'];
+export const START_DIAMONDS = 40;
+export const newProfile = () => ({ d: START_DIAMONDS, own: Object.fromEntries(STARTERS.map(s => [s, { lvl: 1, xp: 0 }])), load: STARTERS.slice(), best: 0 });
+for (const [k, S] of Object.entries(SPECIES)) {
+  const [tier, req] = TIER_OF[k] || ['R', 0];
+  Object.assign(S, { tier, req, cap: TIER[tier].cap, price: TIER[tier].price });
+  if (tier === 'R') S.cost = Math.round(S.cost * 1.5 / 10) * 10;   // rares cost more coins in a level
+  if (tier === 'M') S.cost = Math.round(S.cost * 2 / 10) * 10;     // mythics even more
+}
+export const maxLvl = sp => SPECIES[sp].cap;
+export const upCost = (sp, tier) => Math.round(SPECIES[sp].cost * [0.8, 1.8, 4.5][tier] / 5) * 5;
+export const LENS_COST = 120;
+// XP to go from lv to lv+1. It grows at the pace of enemy HP: a few levels per stage early, under one per stage late.
+export const XP_K = 316, XP_GROW = 1.109;
+export const xpNeed = lv => Math.round(XP_K * Math.pow(XP_GROW, lv));
+export const catchUp = gap => Math.min(3, 1 + .15 * Math.max(0, gap));
+export const EVO = [6, 14];
+export const stageOf = lv => lv >= EVO[1] ? 3 : lv >= EVO[0] ? 2 : 1;
+export const LVL_DMG = 1.09; // damage multiplier per level
+// Loadout: how many creature kinds each trainer brings into a stage, and the limits on special kinds.
+export const slotsFor = li => Math.min(8, 3 + Math.floor(li / 6));
+export const isSniper = sp => SPECIES[sp].atk === 'snipe';
+export const isSupport = sp => /support/i.test(SPECIES[sp].role || '') || !!SPECIES[sp].fx.auraRate;
+export const isSpecial = sp => SPECIES[sp].tier === 'R' || SPECIES[sp].tier === 'M';
+export function loadoutProblem(list, sp, li) {
+  if (list.length >= slotsFor(li)) return `Only ${slotsFor(li)} creatures on this stage`;
+  if (isSpecial(sp) && list.some(isSpecial)) return 'Only 1 rare or mythic per trainer';
+  if (isSniper(sp) && list.some(isSniper)) return 'Only 1 sniper per trainer';
+  if (isSupport(sp) && list.some(isSupport)) return 'Only 1 support per trainer';
+  return '';
+}
 
 // Full stat block for a tower (before auras from neighbours).
 export function baseStats(t) {
@@ -476,12 +530,12 @@ export function baseStats(t) {
   const fx = JSON.parse(JSON.stringify(sp.fx)); Object.assign(s, fx);
   for (let i = 0; i < t.a; i++) sp.a[i].f(s);
   for (let i = 0; i < t.b; i++) sp.b[i].f(s);
-  const L = t.lvl - 1;
-  s.dmg *= 1 + 0.08 * L; s.rate *= 1 + 0.03 * L;
+  const L = t.lvl - 1, lf = Math.pow(LVL_DMG, L);
+  s.dmg *= lf; s.rate *= 1 + 0.01 * Math.min(L, 30);
   const st = stageOf(t.lvl);
   if (st >= 2) { s.dmg *= 1.25; s.range += .3; }
   if (st >= 3) { s.dmg *= 1.25; s.range += .3; }
-  const f = (1 + 0.08 * L) * (st >= 2 ? 1.25 : 1) * (st >= 3 ? 1.25 : 1);
+  const f = lf * (st >= 2 ? 1.25 : 1) * (st >= 3 ? 1.25 : 1);
   if (s.burn) s.burn.dps *= f;
   if (s.poison) s.poison.dps *= f;
   if (t.lens) s.detect = true;
@@ -509,32 +563,35 @@ export const ENEMY = {
   dragon: { hp: 2.2, spd: .8, art: 'fish', name: 'Wild Drakeling' },
 };
 export const BOSSES = {
-  grovemaw: { name: 'Grovemaw', types: ['grass'], hp: 9.5, spd: .55, art: 'sprout', regen: .004, lives: 99, reward: 120,
+  grovemaw: { name: 'Grovemaw', types: ['grass'], hp: 9.5, spd: .55, art: 'sprout', regen: .004, lives: 20, reward: 120,
     desc: 'Regrows 0.4% HP per second.' },
-  stonejaw: { name: 'Stonejaw', types: ['rock', 'ground'], hp: 20.8, spd: .5, art: 'golem', armor: 6, lives: 99, reward: 150,
+  stonejaw: { name: 'Stonejaw', types: ['rock', 'ground'], hp: 20.8, spd: .5, art: 'golem', armor: 6, lives: 20, reward: 150,
     desc: 'Rock/Ground. Heavy armor. Water and Grass hit it x4.' },
-  glacius: { name: 'Glacius', types: ['ice', 'flying'], hp: 12.5, spd: .6, art: 'bird', air: true, noSlow: true, freezeTowers: 7, lives: 99, reward: 180,
+  glacius: { name: 'Glacius', types: ['ice', 'flying'], hp: 12.5, spd: .6, art: 'bird', air: true, noSlow: true, freezeTowers: 7, lives: 20, reward: 180,
     desc: 'Ice/Flying. Every 7s it freezes creatures near it. Rock hits it x4.' },
-  hollowking: { name: 'Hollow King', types: ['ghost', 'poison'], hp: 8.5, spd: .5, art: 'spirit', hidden: true, summon: 6, lives: 99, reward: 200,
+  hollowking: { name: 'Hollow King', types: ['ghost', 'poison'], hp: 8.5, spd: .5, art: 'spirit', hidden: true, summon: 6, lives: 20, reward: 200,
     desc: 'Ghost/Poison. Invisible without Ghost-sight. Summons wisps.' },
-  prismalith: { name: 'Prismalith', types: ['dragon'], hp: 12.1, spd: .45, art: 'fish', shift: ['fire', 'water', 'grass', 'electric', 'dragon'], lives: 99, reward: 300,
+  prismalith: { name: 'Prismalith', types: ['dragon'], hp: 12.1, spd: .45, art: 'fish', shift: ['fire', 'water', 'grass', 'electric', 'dragon'], lives: 20, reward: 300,
     desc: 'Changes type every 20% HP: Fire, Water, Grass, Electric, then Dragon.' },
-  magmaw: { name: 'Magmaw', types: ['fire', 'ground'], hp: 5.6, spd: .5, art: 'golem', armor: 4, noSlow: true, freezeTowers: 8, lives: 99, reward: 320,
+  magmaw: { name: 'Magmaw', types: ['fire', 'ground'], hp: 5.6, spd: .5, art: 'golem', armor: 4, noSlow: true, freezeTowers: 8, lives: 20, reward: 320,
     desc: 'Fire/Ground. Armored. Every 8s it erupts and stuns nearby creatures. Water hits it x4.' },
-  stormcaller: { name: 'Stormcaller', types: ['electric', 'flying'], hp: 4.4, spd: .7, art: 'bird', air: true, shield: 8, lives: 99, reward: 340,
+  stormcaller: { name: 'Stormcaller', types: ['electric', 'flying'], hp: 4.4, spd: .7, art: 'bird', air: true, shield: 8, lives: 20, reward: 340,
     desc: 'Electric/Flying. Every 8s it raises a 2s shield that blocks all damage. Ice and Rock hit it x2.' },
-  chimerex: { name: 'Chimerex', types: ['normal', 'dragon'], hp: 6.5, spd: .45, art: 'critter', split: ['chimflare', 'chimtide', 'chimbloom'], lives: 99, reward: 400,
+  chimerex: { name: 'Chimerex', types: ['normal', 'dragon'], hp: 6.5, spd: .45, art: 'critter', split: ['chimflare', 'chimtide', 'chimbloom'], lives: 20, reward: 400,
     desc: 'Normal/Dragon. When beaten it splits into three heads: Fire, Water and Grass.' },
-  chimflare: { name: 'Flare Head', types: ['fire'], hp: 5, spd: .7, art: 'critter', lives: 99, reward: 100, mini: true, desc: '' },
-  chimtide: { name: 'Tide Head', types: ['water'], hp: 5, spd: .7, art: 'fish', lives: 99, reward: 100, mini: true, desc: '' },
-  chimbloom: { name: 'Bloom Head', types: ['grass'], hp: 5, spd: .7, art: 'sprout', lives: 99, reward: 100, mini: true, desc: '' },
+  chimflare: { name: 'Flare Head', types: ['fire'], hp: 5, spd: .7, art: 'critter', lives: 20, reward: 100, mini: true, desc: '' },
+  chimtide: { name: 'Tide Head', types: ['water'], hp: 5, spd: .7, art: 'fish', lives: 20, reward: 100, mini: true, desc: '' },
+  chimbloom: { name: 'Bloom Head', types: ['grass'], hp: 5, spd: .7, art: 'sprout', lives: 20, reward: 100, mini: true, desc: '' },
 };
+// bosses scale with the stage: hp is a multiple of the stage's enemy HP
+export const BOSS_HP = .4;
+for (const B of Object.values(BOSSES)) B.hp *= BOSS_HP;
 
 // ---------- levels ----------
 // Grid is 22 x 13 tiles. Path = waypoints (axis aligned). Waves: groups of [type|boss, count, gap seconds, delay].
 export const COLS = 22, ROWS = 13; // default map size; levels may set size: [cols, rows]
 const g = (k, n, gap = .8, at = 0) => ({ k, n, gap, at });
-export const LEVELS = [
+const LAYOUTS = [
   {
     name: 'Sunny Meadow', theme: 'meadow', base: 32, start: 260, unlocks: ['plumpkit', 'wickit', 'tidepup', 'thornut', 'ampule'],
     size: [16, 10], path: [[-1, 1], [13, 1], [13, 5], [2, 5], [2, 8], [16, 8]],
@@ -545,7 +602,7 @@ export const LEVELS = [
       [g('water', 10, 1.0)],
       [g('fire', 8, .9), g('normal', 6, .9, 4)],
       [g('grass', 8, .8), g('water', 8, .8, 3)],
-      [g('electric', 10, .7)],
+      [g('fire', 10, .7)],
       [g('fire', 10, .7), g('water', 8, .8, 4)],
       [g('grovemaw', 1, 1), g('grass', 12, .8, 2)],
     ],
@@ -683,19 +740,73 @@ export const LEVELS = [
     ],
   },
 ];
-// every level's new creatures, from the species list
-LEVELS.forEach((L, i) => { L.unlocks = SPECIES_ORDER.filter(s => SPECIES[s].unlock === i + 1); });
-// which boss drops which rare creature
+// ---------- the campaign: stages built from the 8 hand-made maps ----------
+// Each map comes back every 8 stages, mirrored, with new generated waves and tougher enemies.
+export const N_STAGES = 60;
+const ROMAN = ['', ' II', ' III', ' IV', ' V', ' VI', ' VII', ' VIII'];
+const pathLen = p => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.abs(p[i][0] - p[i - 1][0]) + Math.abs(p[i][1] - p[i - 1][1]); return l; };
+const layoutLen = L => { const ps = L.paths || [L.path]; return ps.reduce((a, p) => a + pathLen(p), 0) / ps.length; };
+const AVG_LEN = LAYOUTS.reduce((a, L) => a + layoutLen(L), 0) / LAYOUTS.length;
+function mirror(L, fx, fy) {
+  const [cols, rows] = L.size || [COLS, ROWS];
+  const P = ([c, r]) => [fx ? cols - 1 - c : c, fy ? rows - 1 - r : r];
+  const R = ([c, r, w, h]) => [fx ? cols - c - w : c, fy ? rows - r - h : r, w, h];
+  const out = Object.assign({}, L);
+  if (L.path) out.path = L.path.map(P);
+  if (L.paths) out.paths = L.paths.map(p => p.map(P));
+  if (L.water) out.water = L.water.map(R);
+  if (L.lava) out.lava = L.lava.map(R);
+  return out;
+}
+function seeded(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const ENEMY_TYPES = Object.keys(ENEMY);
+// an enemy type a team could counter x2 by this stage (stage 1: only the three starters)
+const counterable = (t, li) => t === "normal" || SPECIES_ORDER.some(s => { const S = SPECIES[s]; if (S.tier === "R" || (li === 0 ? !STARTERS.includes(s) : S.req > li)) return false; return Math.max(eff(S.type, [t]), S.type2 ? eff(S.type2, [t]) : 0) >= 2; });
+function makeWaves(li, layout) {
+  const rnd = seeded(li * 977 + 5), pick = a => a[Math.floor(rnd() * a.length)];
+  const nTypes = Math.min(slotsFor(li) + 1, 3 + Math.floor(li / 12));
+  const pool = ENEMY_TYPES.filter(t => counterable(t, li)), feat = [];
+  while (feat.length < nTypes) { const t = pick(pool); pool.splice(pool.indexOf(t), 1); feat.push(t); }
+  const nW = 8 + Math.min(4, Math.floor(li / 12)), per = Math.min(20, 8 + Math.floor(li / 5)), gap = Math.max(.35, .9 - li * .008);
+  const cnt = (t, f) => Math.max(1, Math.round(per * f * (t === 'bug' ? 2 : t === 'dragon' ? .6 : 1)));
+  const gp = t => t === 'bug' ? gap * .5 : gap;
+  const waves = [];
+  for (let w = 0; w < nW - 1; w++) {
+    const a = feat[w % feat.length], b = w >= 2 && rnd() < .5 ? pick(feat.filter(t => t !== a)) : null;
+    const wave = [g(a, cnt(a, b ? .6 : 1), gp(a))];
+    if (b) wave.push(g(b, cnt(b, .6), gp(b), 2 + Math.round(rnd() * 20) / 10));
+    waves.push(wave);
+  }
+  const extra = pick(feat);
+  waves.push([g(layout.waves.at(-1)[0].k, 1, 1), g(extra, cnt(extra, .8), gp(extra), 2)]);
+  return waves;
+}
+export const STAGE_HP = { base: 16, growth: 1.06, mid: 1.13, from: 10, late: 1.045, to: 30 };
+const stageHp = li => STAGE_HP.base * Math.pow(STAGE_HP.growth, Math.min(li, STAGE_HP.from)) * Math.pow(STAGE_HP.mid, Math.max(0, Math.min(li, STAGE_HP.to) - STAGE_HP.from)) * Math.pow(STAGE_HP.late, Math.max(0, li - STAGE_HP.to));
+export const LEVELS = Array.from({ length: N_STAGES }, (_, li) => {
+  const k = li % 8, cyc = Math.floor(li / 8), src = LAYOUTS[k];
+  const L = mirror(src, cyc % 2 === 1, cyc % 4 >= 2);
+  L.name = src.name + ROMAN[cyc]; L.layout = k;
+  L.waves = li === 0 ? src.waves : makeWaves(li, src);
+  L.base = Math.round(stageHp(li) * Math.pow(layoutLen(src) / AVG_LEN, .8));
+  L.start = 100 + 100 * slotsFor(li);
+  return L;
+});
+// rare creatures: buyable once you have beaten their boss (cleared the first stage it guards)
 export const BOSS_DROP = Object.fromEntries(SPECIES_ORDER.filter(s => SPECIES[s].rare && SPECIES[s].rare !== 'flawless').map(s => [SPECIES[s].rare, s]));
+for (const [boss, sp] of Object.entries(BOSS_DROP)) SPECIES[sp].req = LEVELS.findIndex(L => L.waves.some(w => w.some(x => x.k === boss))) + 1;
+for (const L of LEVELS) L.unlocks = SPECIES_ORDER.filter(s => SPECIES[s].req === LEVELS.indexOf(L) + 1);
+// diamonds for clearing a stage: the first clear pays most
+export const diamondsFor = (li, first) => first ? 25 + 5 * li : 5 + li;
 
 export const START_LIVES = 40;
 // HP grows with players (every trainer earns every coin, so each one adds a full share of income).
-export const HP_SCALE = { base: .15, per: .85, crowd: .15 }; // crowd: a 4th trainer has fewer good tiles left
+export const HP_SCALE = { base: 0, per: 1, crowd: .15 }; // each trainer brings a full loadout; crowd: a 4th has fewer good tiles left
 export const playerHpScale = n => HP_SCALE.base + HP_SCALE.per * n - HP_SCALE.crowd * Math.max(0, n - 3);
 // Per-wave enemy HP growth inside a level.
 export const waveHp = (lv, w) => LEVELS[lv].base * (1 + 0.14 * w);
-export const killReward = (lv) => 3 + lv;
-export const waveBonus = (lv, w) => 50 + 12 * w + 10 * lv;
+export const killReward = (lv) => 3;
+export const waveBonus = (lv, w) => 35 + 8 * w + 6 * slotsFor(lv);
 export const leakCost = e => e.boss ? e.lives : (e.k === 'dragon' ? 3 : e.k === 'rock' || e.k === 'fighting' ? 2 : 1);
 // Leak combo: within one wave, every LEAK_COMBO leaks raise the multiplier by 1 (1,1,1,2,2,2,3,...).
 export const LEAK_COMBO = 3;

@@ -1,7 +1,7 @@
 // Simulation engine. No DOM: runs in the page and in the headless balance runner.
 // auth = true on the host (and in solo / balance runs): spawns, damage, kills, money.
 // auth = false on clients: enemies just move and towers fire cosmetic shots; host snapshots correct them.
-import * as D from './data.js?v=202612150040';
+import * as D from './data.js?v=202612151620';
 
 export function mulberry32(a) {
   return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -57,52 +57,64 @@ export class Game {
     this.auth = auth; this.rnd = rng; this.wantFx = fx;
     this.players = {}; this.towers = []; this.enemies = []; this.projs = []; this.fx = []; this.queue = [];
     this.phase = 'lobby'; this.level = 0; this.waveIdx = 0; this.lives = D.START_LIVES; this.time = 0;
-    this.nextId = 1; this.speed = 1; this.auto = false; this.map = buildMap(0); this.rare = []; this.rareStart = []; this.spawnN = 0;
+    this.nextId = 1; this.speed = 1; this.auto = false; this.map = buildMap(0); this.spawnN = 0; this.xpPool = 0; this.result = null;
     this.events = []; // for host: things to tell clients (sounds etc.)
     this.stats = { leaks: [], kills: 0 };
   }
   // ----- players -----
-  addPlayer(id, name) {
+  // prof: the trainer's saved progress { d: diamonds, own: { sp: { lvl, xp } }, load: [sp], best: stages cleared }
+  addPlayer(id, name, prof) {
     const used = new Set(Object.values(this.players).map(p => p.color));
     const color = COLORS.find(c => !used.has(c)) || '#ccc';
-    this.players[id] = { id, name: (name || 'Trainer').slice(0, 14), color, money: 0, box: [], focus: [], ready: false, boxStart: [] };
+    const pr = prof ? JSON.parse(JSON.stringify(prof)) : D.newProfile();
+    this.players[id] = { id, name: (name || 'Trainer').slice(0, 14), color, money: 0, focus: [], ready: false, d: pr.d, own: pr.own, load: pr.load || [], best: pr.best || 0 };
+    this.fixLoad(this.players[id]);
   }
+  profileOf(id) { const p = this.players[id]; return p && { d: p.d, own: p.own, load: p.load, best: p.best }; }
   removePlayer(id) {
     delete this.players[id];
-    // hand their creatures to the host so the defence doesn't collapse
-    const heir = Object.keys(this.players)[0];
-    for (const t of this.towers) if (t.owner === id) t.owner = heir;
+    // their creatures keep fighting for the rest of the stage, but nobody can level or sell them
     this.recalc();
   }
   get nPlayers() { return Math.max(1, Object.keys(this.players).length); }
-  unlocked(sp) { return D.SPECIES[sp].unlock <= this.level + 1 || this.rare.includes(sp); }
-  // a rare/mythic creature: at most one per trainer (on the field or in the box)
-  ownsRare(pid, sp) { const p = this.players[pid]; return this.towers.some(t => t.owner === pid && t.sp === sp) || (p && p.box.some(b => b.sp === sp)); }
-
-  // ----- level flow -----
-  brief(li) {
-    this.level = li; this.phase = 'brief'; this.map = buildMap(li);
-    this.towers = []; this.enemies = []; this.projs = []; this.queue = []; this.waveIdx = 0;
-    this.lives = D.START_LIVES; this.time = 0; this.spawnN = 0;
-    this.rareStart = this.rare.slice();
-    for (const p of Object.values(this.players)) { p.ready = false; p.boxStart = JSON.parse(JSON.stringify(p.box)); }
+  // the loadout must fit this stage's slots and limits; extras are dropped from the end
+  fixLoad(p) {
+    const ok = [];
+    for (const sp of p.load) if (D.SPECIES[sp] && p.own[sp] && !ok.includes(sp) && !D.loadoutProblem(ok, sp, this.level)) ok.push(sp);
+    p.load = ok;
   }
-  newRun() { this.rare = []; for (const p of Object.values(this.players)) p.box = []; this.brief(0); }
-  unlockRare(sp, how) { if (!sp || this.rare.includes(sp)) return; this.rare.push(sp); this.ev(how + ':' + sp); }
+  onField(pid, sp) { return this.towers.some(t => t.owner === pid && t.sp === sp); }
+  // write a creature's level and XP back to its trainer's collection
+  keep(t) { const p = this.players[t.owner]; if (p && p.own[t.sp]) p.own[t.sp] = { lvl: t.lvl, xp: Math.floor(t.xp) }; }
+
+  // ----- stage flow -----
+  // brief = the camp before a stage: shop, loadout, ready up
+  brief(li) {
+    this.level = Math.max(0, Math.min(D.LEVELS.length - 1, li)); this.phase = 'brief'; this.map = buildMap(this.level);
+    this.towers = []; this.enemies = []; this.projs = []; this.queue = []; this.waveIdx = 0;
+    this.lives = D.START_LIVES; this.time = 0; this.spawnN = 0; this.result = null;
+    for (const p of Object.values(this.players)) { p.ready = false; this.fixLoad(p); }
+  }
   begin() {
     const L = D.LEVELS[this.level];
-    for (const p of Object.values(this.players)) p.money = L.start;
-    this.phase = 'play'; this.paid = new Set(); this.stats = { leaks: [], kills: 0, waveLeaks: [], reach: [] };
+    for (const p of Object.values(this.players)) { p.money = L.start; this.fixLoad(p); }
+    this.phase = 'play'; this.paid = new Set(); this.xpPool = 0; this.stats = { leaks: [], kills: 0, waveLeaks: [], reach: [] };
   }
-  retry() { for (const p of Object.values(this.players)) p.box = JSON.parse(JSON.stringify(p.boxStart)); this.rare = this.rareStart.slice(); this.brief(this.level); }
-  finishLevel() {
-    // a flawless level (no lives lost) earns the next mythic creature
-    if (this.lives >= D.START_LIVES && this.level >= 2) this.unlockRare(D.MYTHIC_ORDER.find(s => !this.rare.includes(s)), 'mythic');
-    // creatures go back in their trainer's box; they keep level and XP, held upgrades are dropped
-    for (const t of this.towers) { const p = this.players[t.owner]; if (p) p.box.push({ sp: t.sp, lvl: t.lvl, xp: t.xp, lens: t.lens }); }
-    this.towers = [];
-    this.phase = this.level >= D.LEVELS.length - 1 ? 'victory' : 'won';
+  retry() { this.brief(this.level); }
+  endStage(won) {
+    for (const t of this.towers) this.keep(t);
+    // banked XP turns into levels at the end of a stage
+    for (const p of Object.values(this.players)) for (const [sp, o] of Object.entries(p.own)) while (o.lvl < D.maxLvl(sp) && o.xp >= D.xpNeed(o.lvl)) { o.xp -= D.xpNeed(o.lvl); o.lvl++; }
+    const res = { li: this.level, won, gain: {} };
+    if (won) for (const p of Object.values(this.players)) {
+      const first = this.level >= p.best, d = D.diamondsFor(this.level, first);
+      p.d += d; res.gain[p.id] = { d, first };
+      if (first) p.best = this.level + 1;
+    }
+    this.result = res; this.towers = [];
+    this.phase = won ? 'won' : 'lost';
   }
+  finishLevel() { this.endStage(true); }
   canStartWave() {
     return this.phase === 'play' && this.waveIdx < D.LEVELS[this.level].waves.length && this.queue.length === 0;
   }
@@ -132,16 +144,13 @@ export class Game {
     switch (m.a) {
       case 'place': {
         if (this.phase !== 'play') return false;
-        let sp = m.sp, fromBox = null;
-        if (m.box != null) { fromBox = p.box[m.box]; if (!fromBox) return false; sp = fromBox.sp; }
-        if (!D.SPECIES[sp] || (!fromBox && !this.unlocked(sp))) return false;
-        if (!fromBox && D.SPECIES[sp].rare && this.ownsRare(pid, sp)) return false;
-        if (!this.tileFree(m.c, m.r, sp)) return false;
-        const cost = fromBox ? 0 : D.SPECIES[sp].cost;
-        if (p.money < cost) return false;
-        p.money -= cost;
-        if (fromBox) p.box.splice(m.box, 1);
-        const t = { id: this.nextId++, sp, owner: pid, c: m.c, r: m.r, x: m.c + .5, y: m.r + .5, lvl: fromBox ? fromBox.lvl : 1, xp: fromBox ? fromBox.xp : 0, a: 0, b: 0, lens: fromBox ? !!fromBox.lens : false, mode: D.SPECIES[sp].mode || 'smart', spent: cost, kills: 0, dmg: 0, cd: 0 };
+        const sp = m.sp, S = D.SPECIES[sp];
+        // you own one of each creature: it must be in your loadout and not already on the field
+        if (!S || !p.load.includes(sp) || !p.own[sp] || this.onField(pid, sp)) return false;
+        if (!this.tileFree(m.c, m.r, sp) || p.money < S.cost) return false;
+        p.money -= S.cost;
+        const o = p.own[sp];
+        const t = { id: this.nextId++, sp, owner: pid, c: m.c, r: m.r, x: m.c + .5, y: m.r + .5, lvl: o.lvl, xp: o.xp, a: 0, b: 0, lens: false, mode: S.mode || 'smart', spent: S.cost, kills: 0, dmg: 0, cd: 0 };
         this.towers.push(t); this.recalc(); this.ev('place');
         return true;
       }
@@ -158,10 +167,10 @@ export class Game {
         return true;
       }
       case 'lvl': {
-        if (!mine || tw.lvl >= D.MAX_LVL) return false;
+        if (!mine || tw.lvl >= D.maxLvl(tw.sp)) return false;
         const need = D.xpNeed(tw.lvl); if (tw.xp < need) return false;
         const st = D.stageOf(tw.lvl);
-        tw.xp -= need; tw.lvl++; this.recalc();
+        tw.xp -= need; tw.lvl++; this.recalc(); this.keep(tw);
         this.ev(D.stageOf(tw.lvl) > st ? 'evolve:' + tw.id : 'lvl:' + tw.id);
         return true;
       }
@@ -171,7 +180,7 @@ export class Game {
       }
       case 'sell': {
         if (!mine) return false;
-        p.money += Math.floor(tw.spent * .7);
+        p.money += Math.floor(tw.spent * .7); this.keep(tw);
         this.towers = this.towers.filter(t => t !== tw); this.recalc(); this.ev('sell');
         return true;
       }
@@ -185,6 +194,22 @@ export class Game {
         if (!D.TYPE_INFO[m.type]) return false;
         const i = p.focus.indexOf(m.type); if (i >= 0) p.focus.splice(i, 1); else if (p.focus.length < 4) p.focus.push(m.type);
         return true;
+      }
+      // camp: buy a creature with diamonds (one of each, for good)
+      case 'buysp': {
+        const S = D.SPECIES[m.sp];
+        if (this.phase === 'play' || !S || p.own[m.sp] || p.best < S.req || p.d < S.price) return false;
+        p.d -= S.price; p.own[m.sp] = { lvl: 1, xp: 0 };
+        if (!D.loadoutProblem(p.load, m.sp, this.level)) p.load.push(m.sp);
+        this.ev('bought:' + m.sp); return true;
+      }
+      // camp: toggle a creature in or out of the loadout
+      case 'load': {
+        if (this.phase === 'play' || !p.own[m.sp]) return false;
+        const i = p.load.indexOf(m.sp);
+        if (i >= 0) { p.load.splice(i, 1); return true; }
+        if (D.loadoutProblem(p.load, m.sp, this.level)) return false;
+        p.load.push(m.sp); return true;
       }
       case 'ready': p.ready = !!m.v; return true;
       case 'wave': return this.startWave();
@@ -287,7 +312,8 @@ export class Game {
     this.enemies = this.enemies.filter(e => !e.dead);
     this.tickFx(dt);
     if (this.auth) this.checkWaveBonus();
-    if (this.auth && this.lives <= 0) { this.lives = 0; this.phase = 'lost'; }
+    if (this.auth) this.shareXp();
+    if (this.auth && this.lives <= 0) { this.lives = 0; this.endStage(false); }
     else if (this.auth && this.waveIdx >= D.LEVELS[this.level].waves.length && !this.queue.length && !this.enemies.length) this.finishLevel();
     else if (this.auth && this.auto && this.canStartWave() && !this.enemies.length) this.startWave();
   }
@@ -368,7 +394,7 @@ export class Game {
     const S = t.S;
     if (e.hidden && S.detect) e.revealT = 2; // a seer's hit reveals the ghost to everyone for 2 s
     if (e.shOn > 0) { if (this.rnd() < .1) this.addFx('txt', e.x, e.y - .5, 0, '#9fe0ff', 0, 0, 'shield'); return; }
-    let m = D.eff(atkType(S, e.types), e.types);
+    let m = D.dmgMult(atkType(S, e.types), e.types);
     if (m === 0) { this.addFx('txt', e.x, e.y - .4, 0, '#bbb', 0, 0, 'immune'); return; }
     if (e.air && S.antiair > 1) m *= S.antiair;
     let dmg = base * m;
@@ -400,14 +426,14 @@ export class Game {
   dot(e, dmg, srcId, type) {
     if (e.dead || e.shOn > 0) return;
     const t = this.towers.find(x => x.id === srcId);
-    let m = D.eff(type, e.types); if (!m) return;
+    let m = D.dmgMult(type, e.types); if (!m) return;
     const v = dmg * m;
     if (t) this.apply(e, v, t); else { e.hp -= v; if (e.hp <= 0) this.kill(e, null); }
   }
   apply(e, dmg, t) {
     const real = Math.min(dmg, e.hp);
     e.hp -= dmg; t.dmg += real;
-    if (t.lvl < D.MAX_LVL) t.xp += real;
+    this.xpPool += real; // XP is shared equally by every creature on the field (see shareXp)
     if (e.hp <= 0) this.kill(e, t);
   }
   kill(e, t) {
@@ -423,8 +449,16 @@ export class Game {
       const B = D.BOSSES[e.k];
       if (B.split) B.split.forEach((k, i) => this.spawn(k, e.w, Math.max(0, e.dist - i * .5), e.route));
       else this.ev('bossdown');
-      this.unlockRare(D.BOSS_DROP[e.k], 'rare');
     }
+  }
+  // Every creature on the field gets an equal share of the XP from all damage dealt,
+  // so creatures placed late or far down the path still grow. Capped creatures waste their share.
+  // Catch-up: a creature below the strongest one on the field earns +15% per level of gap (up to 3x).
+  shareXp() {
+    if (!this.xpPool || !this.towers.length) return;
+    const each = this.xpPool / this.towers.length; this.xpPool = 0;
+    let top = 0; for (const t of this.towers) top = Math.max(top, t.lvl);
+    for (const t of this.towers) if (t.lvl < D.maxLvl(t.sp)) t.xp += each * D.catchUp(top - t.lvl);
   }
   // money paid when a wave's last enemy is gone (called by host each frame)
   checkWaveBonus() {
@@ -447,11 +481,11 @@ export class Game {
   towerWire(t) { return { id: t.id, sp: t.sp, owner: t.owner, c: t.c, r: t.r, lvl: t.lvl, xp: Math.floor(t.xp), a: t.a, b: t.b, lens: t.lens, mode: t.mode, spent: t.spent, kills: t.kills, dmg: Math.floor(t.dmg) }; }
   discrete() {
     return { phase: this.phase, level: this.level, waveIdx: this.waveIdx, lives: this.lives, speed: this.speed, auto: this.auto, nextId: this.nextId, qn: this.queue.length,
-      players: this.players, rare: this.rare, towers: this.towers.map(t => this.towerWire(t)) };
+      players: this.players, result: this.result, towers: this.towers.map(t => this.towerWire(t)) };
   }
   loadDiscrete(d) {
     const lvChanged = d.level !== this.level || !this.map || this.map.li !== d.level;
-    Object.assign(this, { phase: d.phase, level: d.level, waveIdx: d.waveIdx, lives: d.lives, speed: d.speed, auto: d.auto, nextId: d.nextId, players: d.players, qn: d.qn, rare: d.rare || [] });
+    Object.assign(this, { phase: d.phase, level: d.level, waveIdx: d.waveIdx, lives: d.lives, speed: d.speed, auto: d.auto, nextId: d.nextId, players: d.players, qn: d.qn, result: d.result || null });
     if (lvChanged) this.map = buildMap(d.level);
     const old = new Map(this.towers.map(t => [t.id, t]));
     this.towers = d.towers.map(w => { const o = old.get(w.id) || { cd: 0 }; return Object.assign(o, w, { x: w.c + .5, y: w.r + .5 }); });

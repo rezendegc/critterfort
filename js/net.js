@@ -29,17 +29,20 @@ export const Net = {
 
   offline() { this.isHost = true; this.online = false; this.myId = 'h'; this.code = null; },
 
-  host() {
+  // pref: the host's usual room code, so friends can reuse the same invite link every time.
+  // If it is still held (an old tab, or the server hasn't freed it yet) we wait and retry, then fall back to a random one.
+  host(pref) {
     return new Promise((resolve, reject) => {
       if (!window.Peer) { reject(new Error('PeerJS failed to load')); return; }
       this.isHost = true; this.myId = 'h';
       const tryOpen = (attempt) => {
-        const code = this.randomCode();
+        const usePref = pref && attempt < 4;
+        const code = usePref ? pref : this.randomCode();
         const peer = new Peer(PREFIX + code, { config: { iceServers: ICE } });
         let opened = false;
         peer.on('open', () => { opened = true; this.peer = peer; this.code = code; this.online = true; resolve(code); });
         peer.on('error', (e) => {
-          if (!opened && e.type === 'unavailable-id' && attempt < 4) { peer.destroy(); tryOpen(attempt + 1); }
+          if (!opened && e.type === 'unavailable-id' && attempt < 8) { peer.destroy(); setTimeout(() => tryOpen(attempt + 1), usePref ? 2500 : 0); }
           else if (!opened) reject(e); else console.warn('peer error', e);
         });
         peer.on('connection', (c) => this._hostConn(c));

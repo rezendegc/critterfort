@@ -2,50 +2,58 @@
 
 ## Method
 
-This follows common tower-defense practice:
+The real engine (`js/sim.js`) runs headless. Bots in `js/bot.js` play the whole 60-stage campaign with saved profiles, the same way players do:
+- **Camp:** they buy creatures with diamonds and pick a loadout per stage.
+  - Purchases go first to a counter for any enemy type the bot can't hit ×2 yet, then to the best tier on offer.
+  - The loadout covers every enemy type ×2 first, then adds training slots for high-tier creatures, then whatever adds the most.
+- **In a stage:** they place counters for the very next wave first, level up, buy moves and add Spirit Lenses for ghost waves.
+- **Failures:** a failed stage is retried. After every two failures the bots replay the two previous stages to train, as players would.
 
-1. **Budget each wave.** Total enemy HP per wave is compared with the coins earned so far, which stand in for buyable DPS. `budget()` in `js/balance.js` prints the curve.
-2. **Simulate the economy forward.** Coins, kill rewards, wave bonuses, upgrades, XP and level-ups all run in the real engine (`js/sim.js`), with no rendering.
-3. **Run many automated fights.** Bots play whole campaigns over many seeds. Creatures carry over between levels, and a failed level is retried up to 2 times. There are three bot strategies:
-   - `se`: the team picks super-effective types for the next waves and saves coins for counters it lacks.
-   - `neutral`: the team only ever buys types that hit the next waves at 1x or worse.
-   - `random`: random picks.
+Strategies:
+- `se`: the type-aware team described above.
+- `neutral`: ignores types and brings and places its strongest creatures.
+- `random`: random picks.
 
-The target was the one asked for. Super-effective play should win with some pressure, and teams that ignore types should suffer. `js/tune.js` grid-searches each level's base HP and boss HP in order, using each strategy's own carried-over creatures.
+Run it yourself: open `balance.html`, choose a strategy, number of players and seed, and press Run. Each line shows the stage, tries (`t`), grind replays (`g`), lives lost, diamonds, creatures owned and the loadout with levels.
 
-Run it yourself: open `balance.html` and press Run. In the console you can also run `(await import('./js/tune.js')).tune(4, [220, 260], [12, 14])`.
+## The numbers that matter
 
-## Results (final values, 8 levels)
+| What | Value |
+|---|---|
+| Damage by matchup | ×2 and ×4 full; neutral 15%, resisted 7.5%; plain Normal enemies take full neutral; Normal-type creatures 40% |
+| Enemy HP per stage | base 16; ×1.06 per stage to 10, ×1.13 per stage to 30, then ×1.045; scaled by route length |
+| HP per player | 1 full share per trainer (each brings a full loadout); a 4th trainer counts 0.85 |
+| Boss | 0.4 of the hand-tuned boss multipliers; a leaked boss costs 20 lives |
+| Level damage | ×1.09 per level, compounding; ×1.25 at each evolution (Lv 6, Lv 14) |
+| XP per level | 316 × 1.109^level, from damage dealt, shared equally; catch-up +15% per level below the strongest, max 3× |
+| Level caps | Common 15, Uncommon 20, Skilled 26, Elite 32, Champion and Rare 40, Mythic 45 |
+| Prices (♦) | 25 / 50 / 110 / 200 / 350, Rare 320, Mythic 600 |
+| Diamonds | first clear 25 + 5 × stage index, replay 5 + stage index |
+| Coins | start 100 + 100 × slots; 3 per KO; wave bonus 35 + 8 × wave + 6 × slots |
+| Loadout slots | 3 + 1 every 6 stages, max 8; at most 1 rare or mythic, 1 sniper and 1 support |
 
-The latest tuning pass came after two changes: every level got its own map size and route shape, and we briefly tried personal coins (KO reward to the killer's trainer) and went back to shared coins: every trainer gets every reward, so an early lead can't snowball. Enemy HP scales as `0.15 + 0.85 × players`, minus 0.15 for a fourth player (they have fewer good tiles left). Each level was then grid-searched in order with creatures and rares carried over.
+## Results (final values)
 
-Campaigns are 6 seeds per solo row and 4 per multiplayer row. Each cell shows win rate and average lives lost (of 40).
+**Type-aware team, 2 players** (`se`, seed 1):
+- **Stages 1–22:** mostly first-try wins. Lives lost spike to 25–38 on stages that open with a type the team hasn't trained a counter for yet, or whose boss slips through.
+- **Stages 23–33:** harder. Several stages cost 8–34 lives, and stage 31 needed 4 tries with grinding.
+- **Starters:** gone from the loadout by about stage 30.
+- **Stages 34–50:** steady wins. Elite creatures sit at cap 32 and Rares and Champions are levelling toward 40.
+- **Stage 51:** the first real wall. It needs more grinding to train high-tier counters than the bot's two-stage replay gives.
+- On the previous, gentler mid-game curve, 1 player hit the wall around stage 41 and 3 players around stage 49.
 
-| Strategy | Players | L1 | L2 | L3 | L4 | L5 | L6 | L7 | L8 |
-|---|---|---|---|---|---|---|---|---|---|
-| se | 1 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 7 | 100%, 2 |
-| se | 2 | 100%, 2 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 7 | 100%, 0 |
-| se | 3 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 3 | 100%, 0 |
-| se | 4 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 1 | 100%, 0 | 100%, 0 | 100%, 0 | 100%, 0 |
-| random | 1 | 100%, 7 | 67%, 16 | 100%, 7 | 100%, 1 | 25%, 35 | 0% | – | – |
-| random | 3 | 75%, 10 | 100%, 1 | 100%, 0 | 100%, 0 | 100%, 10 | 33%, 36 | 100%, 33 (1 run) | 0% |
-| neutral | 1 | 67%, 27 | 50%, 26 | 0% | – | – | – | – | – |
-| neutral | 3 | 100%, 7 | 75%, 10 | 0% | – | – | – | – | – |
+**Type-ignoring team** (`neutral`): fails at stage 6. Before neutral damage dropped from 30% to 15%, it reached stage 27.
 
-Final values: bases 32 / 150 / 146 / 231 / 342 / 387 / 408 / 320; boss HP multipliers 9.5 / 20.8 / 12.5 / 8.5 / 12.1 / 5.6 / 4.4 / 6.5.
-
-Bosses are the cliff: most levels flip from "every smart team wins" to "every team loses" within one step of boss HP, because a boss that escapes ends the level. Values were picked a step below that edge.
-
-Bots are worse than people at placing creatures and spreading upgrades, so real teams should find these levels a bit easier than the bots did.
+**Same-level test** (`neutral` vs ×2, everything at the stage's typical level): on stages 10 and 21, a loadout without ×2 matchups lost by wave 3. A loadout with ×2 matchups won without losing a life.
 
 ## Design rules that came out of the runs
 
-- **A boss that escapes ends the level.** Before this rule, bots "won" levels while the boss walked through. Boss HP is now tuned so a team using super-effective types kills it reliably.
-- **Ghost-sight is the real gate on Level 4.** A hit from a creature that can see ghosts now reveals that ghost to every creature for 2 seconds. Before that change, Ghost waves were all-or-nothing.
-- **Mythics need a flawless clear on level 3 or later.** Without that limit, bots unlocked all three mythics on the first three levels.
-- **Boss mechanics in the expansion:** Magmaw erupts and stuns nearby creatures, Stormcaller raises a 2-second shield every 8 seconds (damage and DoT both blocked), and Chimerex splits into Fire, Water and Grass heads, so a single-type team can't finish it.
-- **Leak combo** (1×, 1×, 1×, 2×, 2×, 2×, 3× … per wave). Re-checked with 4 seeds each: smart teams were unchanged (they rarely leak), and leaky random/neutral teams lost a few more lives per level.
-- **Enemy HP grows with player count** (`0.15 + 0.85 × players`, minus 0.15 for a fourth player). Every trainer earns every coin, so each one adds a full share of income.
+- **Neutral damage had to drop to 15%.** At 30%, a team with no ×2 matchup still cleared stage 10 at the same levels.
+- **XP has to grow with enemy HP.** A level × 1.1^level formula froze leveling past Lv 20, so Elite, Champion and Mythic caps were out of reach and every team stalled around stage 32.
+- **New creatures need catch-up XP.** Without it, a creature bought at stage 30 took 8+ stages to be useful.
+- **Starting coins scale with slots.** At 150 + 50 per slot, late teams could only field 4–6 of their 8 creatures.
+- **Generated waves only use enemy types the team can counter by that stage.** Stage 1 uses only the starters' triangle plus Normal.
+- **Ghost waves are the hardest gate.** Only Ghost hits Ghost ×2, and the enemies are hidden. Bring a Ghost-type, which can see ghosts, or a Spirit Lens.
 
 ## Sources
 

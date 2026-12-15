@@ -2,26 +2,34 @@
 
 A co-op creature tower defense game for 1–4 friends in the browser. All creatures and art are original.
 
-- Place creatures beside the path. There are 15 element types with classic first-generation matchups: ×2, ×½ and ×0.
-- Creatures earn XP from the damage they deal. Level them up by hand; they evolve at Lv 6 and Lv 12.
-- Each creature can learn moves on two upgrade paths. Only one path can reach tier 3, and tier 3 needs an evolved creature.
-- Ghosts are invisible unless a creature has Ghost-sight: a Psychic or Ghost type, a Spirit Lens, or a reveal aura.
-- There are 8 levels and 8 bosses. Every map has its own size (14×14 up to 24×14) and route shape: snakes, a self-crossing pass, zigzags, a loop, a spiral into a central fort, lava fields and two-path maps. A briefing before each level shows every wave and what it is weak to, so each player can claim element types to focus on.
-- Coins are shared: every trainer gets the full reward for every KO and wave, so nobody snowballs ahead and the team can plan together.
-- Leaks combo inside a wave: the 1st–3rd leaks cost their normal lives, the 4th–6th double, the 7th–9th triple, and so on. A boss that escapes still ends the level.
-- The **Waves** button (or W) shows the stage's waves, their types and what they are weak to at any time. Clicking a creature opens its upgrade panel beside the sidebar; close it with the X or Esc.
-- Creatures go back into your box between levels and keep their levels. The run resets when you start a new game.
-- 39 creatures. Each level unlocks new ones, and each has a role: rapid, sniper (long range, instant hit), splash, area pulse, slow, root, knockback, curse, chain, beam, aura or economy. Range runs from short (melee) to very long (snipers).
-- 7 rare dual-type creatures drop from bosses. 3 mythics unlock when a team clears level 3 or later without losing a life. Each trainer can field one of each.
+## How it plays
+
+- **Campaign:** 60 stages. The 8 hand-made maps come back every 8 stages, mirrored, with generated waves and tougher enemies. A boss guards the end of every stage.
+- **Camp (before each stage):** buy creatures with **diamonds**, pick your **loadout** and look over the waves. The host picks the stage and can replay any cleared stage to train.
+  - You own **one of each** creature. Once bought it's yours for good and keeps its level and XP.
+  - Loadout slots grow from 3 to 8 over the campaign. Each trainer can bring at most 1 rare or mythic, 1 sniper and 1 support.
+  - Diamonds come from clearing stages. The first clear pays most, replays pay a little.
+- **In a stage:** place your loadout creatures with **coins**, which are earned in the stage and shared by everyone. Each creature can be placed once. Recalling one refunds 70% of its coins and keeps its XP.
+- **Types matter:** only super-effective (×2) hits do full damage. Neutral hits do 15% and resisted hits even less, so a stage is only held by creatures that hit its enemies ×2. Plain Normal enemies take full neutral damage, and Normal-type creatures hit everything for 40%.
+- **XP is shared:** every creature on the field gets an equal share of the XP from all damage dealt, so late or back-line placements still grow. A creature below the strongest one on the field gets a catch-up bonus (+15% per level of gap, up to 3×), so new creatures can be trained. Level up by hand on the field; banked XP turns into levels when a stage ends.
+- **Tiers and caps:** Common creatures cap at Lv 15, Uncommon at 20, Skilled 26, Elite 32, Champion and Rare 40, Mythic 45. Each level adds +9% damage, compounding. Creatures evolve at Lv 6 and Lv 14. Starters fall behind around the middle of the campaign, and the late stages need high-tier creatures you've trained.
+- **Moves:** two upgrade paths per creature. Only one path can reach tier 3, and tier 3 needs an evolved creature.
+- **Ghosts** are invisible unless a creature has Ghost-sight: a Psychic or Ghost type, a Spirit Lens, or a reveal aura.
+- **Leaks combo** inside a wave: the 1st–3rd leaks cost their normal lives, the 4th–6th double, and so on. A boss that escapes costs 20 lives.
+- **Waves** (or W) shows the stage's waves and what they're weak to at any time.
 
 ## Playing together
 
-One player clicks **Host a game** and shares the code or invite link. The others click **Join game**. The connection is peer to peer: PeerJS for setup, then Metered TURN as a relay when a direct connection fails. The host's browser runs the game.
+One player clicks **Host a game** and shares the code or invite link. The others click **Join game**.
+- **Same room every time:** the host's room code is saved in their browser, so the same invite link works every session.
+- **Saves live on the host:** each trainer's diamonds, creatures and levels are saved in the host's browser under the trainer's name. Join with the same name to continue.
+- **Connection:** peer to peer, using PeerJS for setup and Metered TURN as a relay when a direct connection fails. The host's browser runs the game.
 
 ## Dev
 
-- `index.html?solo=3&rich`: jump straight into level 3 with plenty of coins.
-- `balance.html`: the headless bot simulation used for balancing. See [BALANCE.md](BALANCE.md).
+- `index.html?solo=12`: opens solo camp on stage 12. Add `&all` to own every creature at Lv 10 (not saved), `&play` to start the stage, and `&rich` for coins.
+- `balance.html`: bots play the whole campaign with saved profiles. See [BALANCE.md](BALANCE.md).
 - `sprites.html`: a sheet showing every sprite.
+- `sh tools/bump-version.sh`: stamps every script with a new version. Run it before each deploy.
 
 There is no build step. Serve the folder with any static web server.

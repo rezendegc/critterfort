@@ -1,9 +1,9 @@
-// Automated players for balance testing (and a "bot teammate" if ever wanted).
+// Automated players for balance testing.
 // Strategies:
-//   se      - picks the species that hits upcoming waves super-effectively (a team that coordinates types)
-//   neutral - only ever buys species that hit upcoming waves at 1x or worse (a team ignoring types)
-//   random  - random unlocked species
-import * as D from './data.js?v=202612150040';
+//   se      - brings and places creatures that hit the stage's enemies super effectively
+//   neutral - ignores types: brings its strongest creatures, places whatever
+//   random  - random creatures
+import * as D from './data.js?v=202612151620';
 
 const samplesCache = new Map();
 function pathSamples(map) {
@@ -22,83 +22,97 @@ export function bestSpot(g, sp) {
   }
   return best;
 }
-function upcomingTypes(g, ahead = 2) {
-  const L = D.LEVELS[g.level], out = [];
-  let hidden = false;
-  for (let w = g.waveIdx; w < Math.min(L.waves.length, g.waveIdx + ahead); w++) for (const gr of L.waves[w]) {
-    const B = D.BOSSES[gr.k];
-    const ts = B ? (B.shift || B.types) : [gr.k];
-    const weight = B ? 20 : gr.n * D.ENEMY[gr.k].hp;
+// enemy types of some waves, weighted by their HP share
+function typesOf(L, from, to) {
+  const out = []; let hidden = false;
+  for (let w = from; w < Math.min(L.waves.length, to); w++) for (const gr of L.waves[w]) {
+    const B = D.BOSSES[gr.k], ts = B ? (B.shift || B.types) : [gr.k];
+    const weight = (B ? B.hp * 1.5 : gr.n * D.ENEMY[gr.k].hp) * (1 + .14 * w);
     if (B ? B.hidden : D.ENEMY[gr.k].hidden) hidden = true;
     for (const t of ts) out.push({ t: B && !B.shift ? B.types : [t], w: weight / ts.length });
   }
   return { list: out, hidden };
 }
-// dual-type creatures count with whichever type hits harder
+const upcomingTypes = (g, ahead = 2) => typesOf(D.LEVELS[g.level], g.waveIdx, g.waveIdx + ahead);
+const spMult = (sp, ts) => { const S = D.SPECIES[sp]; return Math.max(D.dmgMult(S.type, ts), S.type2 ? D.dmgMult(S.type2, ts) : 0); };
 const spEff = (sp, ts) => { const S = D.SPECIES[sp]; return Math.max(D.eff(S.type, ts), S.type2 ? D.eff(S.type2, ts) : 0); };
-const buyable = (g, pid, s) => g.unlocked(s) && !(D.SPECIES[s].rare && g.ownsRare(pid, s));
-function score(sp, up) {
-  let s = 0, W = 0; for (const u of up.list) { s += spEff(sp, u.t) * u.w; W += u.w; } return W ? s / W : 1;
-}
-function maxEff(sp, up) { let m = 0; for (const u of up.list) m = Math.max(m, spEff(sp, u.t)); return m; }
+// rough single-target strength of a creature at a level
+const power = (sp, lvl) => { const S = D.SPECIES[sp], st = D.stageOf(lvl); return S.dmg * S.rate * Math.pow(D.LVL_DMG, lvl - 1) * (st >= 2 ? 1.25 : 1) * (st >= 3 ? 1.25 : 1); };
+function score(sp, up) { let s = 0, W = 0; for (const u of up.list) { s += spMult(sp, u.t) * u.w; W += u.w; } return W ? s / W : 1; }
+const placeable = (g, pid, s) => { const p = g.players[pid]; return p.load.includes(s) && !g.onField(pid, s); };
 
-export function chooseSpecies(g, strat, rng, pid) {
-  const up = upcomingTypes(g);
-  const avail = D.SPECIES_ORDER.filter(s => buyable(g, pid, s));
-  if (strat === 'random') return avail[Math.floor(rng() * avail.length)];
-  if (strat === 'neutral') {
-    const ok = avail.filter(s => maxEff(s, up) <= 1 && score(s, up) > .6);
-    const pool = ok.length ? ok : avail;
-    pool.sort((a, b) => Math.abs(1 - score(a, up)) - Math.abs(1 - score(b, up)) || D.SPECIES[a].cost - D.SPECIES[b].cost);
-    return pool[Math.floor(rng() * Math.min(2, pool.length))];
+// ---- camp: spend diamonds and pick the loadout for the stage ----
+const tierRank = t => t === 'R' ? 4.5 : t === 'M' ? 6 : t;
+export function botCamp(g, pid, strat, rng) {
+  const p = g.players[pid], L = D.LEVELS[g.level], need = typesOf(L, 0, L.waves.length);
+  // buy: first a counter for any enemy type here that nothing owned hits x2 (cheapest first)
+  for (const u of need.list) {
+    if (Object.keys(p.own).some(s => spEff(s, u.t) >= 2)) continue;
+    const c = D.SPECIES_ORDER.filter(s => !p.own[s] && p.best >= D.SPECIES[s].req && p.d >= D.SPECIES[s].price && spEff(s, u.t) >= 2).sort((a, b) => D.SPECIES[a].price - D.SPECIES[b].price);
+    if (c.length) g.act(pid, { a: 'buysp', sp: c[0] });
   }
-  // se
-  avail.sort((a, b) => score(b, up) - score(a, up) || D.SPECIES[a].cost - D.SPECIES[b].cost);
-  return avail[0];
+  // then the best tier on offer; save up rather than buy far below it
+  for (let guard = 0; guard < 10; guard++) {
+    const open = D.SPECIES_ORDER.filter(s => !p.own[s] && p.best >= D.SPECIES[s].req);
+    if (!open.length) break;
+    const reg = open.filter(s => !D.isSpecial(s)), top = reg.length ? Math.max(...reg.map(s => tierRank(D.SPECIES[s].tier))) : 0;
+    let c = reg.filter(s => p.d >= D.SPECIES[s].price && tierRank(D.SPECIES[s].tier) >= top - 1);
+    if (!c.length && Object.keys(p.own).length >= 10) c = open.filter(s => D.isSpecial(s) && p.d >= D.SPECIES[s].price);
+    if (!c.length) c = open.filter(s => p.d >= D.SPECIES[s].price && D.SPECIES[s].tier === 1 && Object.keys(p.own).length < 6);
+    if (!c.length) break;
+    if (strat === 'random') c = [c[Math.floor(rng() * c.length)]];
+    else c.sort((a, b) => score(b, need) * tierRank(D.SPECIES[b].tier) - score(a, need) * tierRank(D.SPECIES[a].tier));
+    if (!g.act(pid, { a: 'buysp', sp: c[0] })) break;
+  }
+  // loadout: greedy by how much each creature adds against this stage's enemies
+  for (const sp of p.load.slice()) g.act(pid, { a: 'load', sp });
+  const own = Object.keys(p.own);
+  const val = set => need.list.reduce((a, u) => a + u.w * Math.log(1 + set.reduce((b, s) => b + (strat === 'neutral' ? D.NEUTRAL : spMult(s, u.t)) * power(s, p.own[s].lvl), 0)), 0);
+  if (strat === 'random') { for (const s of own.sort(() => rng() - .5)) if (!p.load.includes(s)) g.act(pid, { a: 'load', sp: s }); return; }
+  // coverage first: one x2 counter for every enemy type here (heaviest types first)
+  for (const u of need.list.slice().sort((a, b) => b.w - a.w)) {
+    if (p.load.some(s => spEff(s, u.t) >= 2)) continue;
+    const c = own.filter(s => !p.load.includes(s) && spEff(s, u.t) >= 2 && !D.loadoutProblem(p.load, s, g.level)).sort((a, b) => power(b, p.own[b].lvl) - power(a, p.own[a].lvl));
+    if (c.length) g.act(pid, { a: 'load', sp: c[0] });
+  }
+  // training slots: bring the best-tier creatures that still have levels to gain, so new ones catch up
+  const room = s => D.SPECIES[s].cap - p.own[s].lvl, train = slotsFor => slotsFor >= 6 ? 2 : slotsFor >= 4 ? 1 : 0;
+  const trainees = own.filter(s => room(s) > 2 && D.SPECIES[s].cap > 15).sort((a, b) => D.SPECIES[b].cap - D.SPECIES[a].cap || score(b, need) - score(a, need));
+  for (const s of trainees.slice(0, train(D.slotsFor(g.level)))) g.act(pid, { a: 'load', sp: s });
+  for (;;) {
+    const base = val(p.load); let best = null, bv = 0;
+    for (const s of own) { if (p.load.includes(s) || D.loadoutProblem(p.load, s, g.level)) continue; const v = val(p.load.concat(s)) - base; if (v > bv) { bv = v; best = s; } }
+    if (!best || !g.act(pid, { a: 'load', sp: best })) break;
+  }
+  // fill leftover slots with the strongest remaining creatures (they still earn XP)
+  for (const s of own.sort((a, b) => power(b, p.own[b].lvl) - power(a, p.own[a].lvl))) if (!p.load.includes(s)) g.act(pid, { a: 'load', sp: s });
 }
 
-// One decision round for player pid. Call every ~0.5 s of game time.
-export function botTick(g, pid, strat, rng, cap = 9) {
+// ---- in a stage: one decision round. Call every ~0.5 s of game time. ----
+export function botTick(g, pid, strat, rng) {
   const p = g.players[pid]; if (!p || g.phase !== 'play') return;
   const mine = () => g.towers.filter(t => t.owner === pid);
   for (const t of mine()) while (g.act(pid, { a: 'lvl', id: t.id }));
-  for (let i = 0; i < p.box.length;) {
-    const spot = bestSpot(g, p.box[i].sp);
-    if (!spot || !g.act(pid, { a: 'place', box: i, c: spot.c, r: spot.r })) i++;
-  }
   const up = upcomingTypes(g);
   if (up.hidden) {
-    // a sensible team gives Ghost-sight to its hardest hitters (aim: 4 seers each)
     const seers = mine().filter(t => t.S.detect).length;
     const cands = mine().filter(t => !t.S.detect && spEff(t.sp, ['ghost']) > 0).sort((a, b) => b.dmg - a.dmg);
-    for (let i = 0; i < Math.min(cands.length, 4 - seers); i++) if (!g.act(pid, { a: 'lens', id: cands[i].id })) break;
-  }
-  // Coverage: every upcoming enemy type should have a creature that hits it well
-  // (2x for 'se', at least 1x for 'neutral'). If one is missing, buy it or save for it.
-  if (strat !== 'random') {
-    const want = strat === 'se' ? 2 : 1;
-    const team = g.towers; // co-op: teammates' creatures count too
-    const avail = D.SPECIES_ORDER.filter(s => buyable(g, pid, s) && (strat === 'se' || maxEff(s, up) <= 1));
-    const sorted = up.list.slice().sort((a, b) => b.w - a.w);
-    for (const u of sorted) {
-      const have = team.filter(t => spEff(t.sp, u.t) >= want).length;
-      if (have >= 1 + Math.floor(u.w / 12)) continue;
-      const cands = avail.filter(s => spEff(s, u.t) >= want);
-      if (!cands.length) continue;
-      cands.sort((a, b) => score(b, up) - score(a, up) || D.SPECIES[a].cost - D.SPECIES[b].cost);
-      const sp = cands[0];
-      if (p.money < D.SPECIES[sp].cost) return; // save up
-      const spot = bestSpot(g, sp); if (spot) g.act(pid, { a: 'place', sp, c: spot.c, r: spot.r });
-    }
+    for (let i = 0; i < Math.min(cands.length, 3 - seers); i++) if (!g.act(pid, { a: 'lens', id: cands[i].id })) break;
   }
   for (let guard = 0; guard < 20; guard++) {
-    const sp = chooseSpecies(g, strat, rng, pid);
-    const towers = mine();
-    if (towers.length < cap && p.money >= D.SPECIES[sp].cost) {
-      const spot = bestSpot(g, sp); if (spot && g.act(pid, { a: 'place', sp, c: spot.c, r: spot.r })) continue;
+    const avail = D.SPECIES_ORDER.filter(s => placeable(g, pid, s));
+    let sp = null;
+    if (avail.length) {
+      if (strat === 'random') sp = avail[Math.floor(rng() * avail.length)];
+      else {
+        // se: counters for the very next wave first, then the best match for the next two
+        const nx = upcomingTypes(g, 1), key = s => strat === 'se' ? (score(s, nx) >= 1.5 ? 1e9 : 0) + score(s, up) * power(s, p.own[s].lvl) : power(s, p.own[s].lvl);
+        avail.sort((a, b) => key(b) - key(a)); sp = avail[0];
+      }
     }
-    // upgrade: the tower that best matches upcoming types (se) or the most used one
-    const order = towers.sort((a, b) => (strat === 'se' ? score(b.sp, up) - score(a.sp, up) : 0) || b.dmg - a.dmg);
+    if (sp && p.money >= D.SPECIES[sp].cost) { const spot = bestSpot(g, sp); if (spot && g.act(pid, { a: 'place', sp, c: spot.c, r: spot.r })) continue; }
+    if (sp && strat === 'se' && score(sp, up) >= 1.5 && mine().length < 2) break; // save for a counter
+    const order = mine().sort((a, b) => (strat === 'se' ? score(b.sp, up) - score(a.sp, up) : 0) || b.dmg - a.dmg);
     let did = false;
     for (const t of order) {
       const path = t.a <= t.b ? 'a' : 'b';

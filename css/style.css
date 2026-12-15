@@ -90,3 +90,12 @@ main { position: relative; }
 .waves tr.done { opacity: .4; }
 .waves tr.cur { background: #3a3020; }
 @media (max-width: 900px) { #upg { right: 241px; width: 250px; } }
+/* camp */
+#modalbox.wide { width: min(1180px, 96vw); max-width: none; }
+.campcols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+.campcols .waves { font-size: 12px; }
+@media (max-width: 900px) { .campcols { grid-template-columns: 1fr; } }
+.dia { color: #7fe3ff; }
+img.mini { width: 24px; height: 24px; image-rendering: pixelated; vertical-align: middle; }
+.card .cost small { opacity: .7; }
+.campcols .grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); }
