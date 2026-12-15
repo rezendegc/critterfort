@@ -33,3 +33,24 @@ One player clicks **Host a game** and shares the code or invite link. The others
 - `sh tools/bump-version.sh`: stamps every script with a new version. Run it before each deploy.
 
 There is no build step. Serve the folder with any static web server.
+
+## Visual packs (skins)
+
+A visual pack changes the names and pictures of creatures. Stats, types, evolutions and balance stay the same.
+
+1. **Make the folder:** copy `skins/example/` to `skins/<your-pack>/`. Use letters, digits, `-` or `_` in the name.
+2. **List your creatures** in `skin.json`, using the game's own creature IDs (`wickit`, `tidepup`, …; `sprites.html` lists them all):
+   ```json
+   { "creatures": {
+       "wickit": { "names": ["Stage 1", "Stage 2", "Stage 3"], "images": ["w1.png", "w2.png", "w3.png"] }
+   } }
+   ```
+   - Give one name or image to use it for every evolution, or three for one per evolution.
+   - `blurb` (optional) replaces the description.
+   - Creatures you leave out keep the built-in look.
+3. **Add the pictures:** use PNGs with transparent backgrounds, square if possible. Any size works; each picture is fitted to the creature's spot.
+4. **Turn it on:** open the game with `?skin=<your-pack>`. The browser remembers the pack. `?skin=` with nothing after it goes back to the built-in look.
+
+**Playing with friends:** the invite link carries the pack's name. Each player's browser loads the pack from the same site, so the pack folder must be on the server you play from.
+
+**Keeping it private:** `.gitignore` keeps everything in `skins/` except the example out of git. A pack you add won't be pushed to the public GitHub Pages site by accident. To play with friends on your own pack, host the game somewhere you control and only use images you have the rights to.

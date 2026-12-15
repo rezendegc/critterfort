@@ -1,9 +1,11 @@
 // Critterfort: co-op creature tower defense. UI, rendering, and host/client glue.
-import * as D from './data.js?v=202612151632';
-import { Game, mulberry32, atkType } from './sim.js?v=202612151632';
-import { Net, workerTimer } from './net.js?v=202612151632';
-import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151632';
-import { sfx, setMute, isMuted } from './sound.js?v=202612151632';
+import * as D from './data.js?v=202612151646';
+import { Game, mulberry32, atkType } from './sim.js?v=202612151646';
+import { Net, workerTimer } from './net.js?v=202612151646';
+import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151646';
+import { sfx, setMute, isMuted } from './sound.js?v=202612151646';
+import { loadSkin, SKIN } from './skin.js?v=202612151646';
+await loadSkin();
 
 const $ = s => document.querySelector(s);
 const TS = 40, STEP = 1 / 60;
@@ -203,7 +205,7 @@ function draw() {
     ctx.save();
     ctx.translate(X, Y + 16 + bob);
     if ((t.face || 1) < 0) ctx.scale(-1, 1);
-    ctx.drawImage(sp, -sp.width * PX / 2, -sp.height * PX + sq + 6, sp.width * PX, sp.height * PX - sq);
+    { const z = PX * (sp.k || 1); ctx.drawImage(sp, -sp.width * z / 2, -sp.height * z + sq + 6, sp.width * z, sp.height * z - sq); }
     ctx.restore();
     if (t.frozen > 0) { ctx.fillStyle = '#a8e8ff88'; ctx.fillRect(X - 18, Y - 22, 36, 38); }
     if (t.owner === me && t.lvl < D.maxLvl(t.sp) && t.xp >= D.xpNeed(t.lvl)) {
@@ -270,7 +272,7 @@ function draw() {
       const { c, r } = ui.hover, ok = game.tileFree(c, r, sp), X = (c + .5) * TS, Y = (r + .5) * TS, st = D.stageOf(o.lvl);
       ring(X / TS, Y / TS, D.SPECIES[sp].range + .3 * (st - 1), ok ? '#ffffffaa' : '#ff5a5aaa', ok ? '#ffffff14' : '#ff5a5a22');
       ctx.globalAlpha = .7; const s = towerSprite(sp, st);
-      ctx.drawImage(s, X - s.width * PX / 2, Y + 22 - s.height * PX, s.width * PX, s.height * PX); ctx.globalAlpha = 1;
+      { const z = PX * (s.k || 1); ctx.drawImage(s, X - s.width * z / 2, Y + 22 - s.height * z, s.width * z, s.height * z); } ctx.globalAlpha = 1;
       if (!ok) { ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 3; ctx.strokeRect(c * TS + 2, r * TS + 2, TS - 4, TS - 4); }
     }
   }
@@ -567,7 +569,7 @@ function syncModal() {
   const plist = ps.map(q => `<div class="player"><span class="dot" style="background:${q.color}"></span><b>${esc(q.name)}</b>${q.id === me ? ' (you)' : ''}<span class="m muted">♦${q.d} · ${Object.keys(q.own).length} creatures · ${q.best} stages cleared</span></div>`).join('');
   let h = '';
   if (ph === 'lobby') {
-    const link = Net.code ? `${location.origin}${location.pathname}?join=${Net.code}` : '';
+    const link = Net.code ? `${location.origin}${location.pathname}?join=${Net.code}${SKIN.name ? "&skin=" + SKIN.name : ""}` : '';
     h = `<h1>CRITTERFORT</h1>${Net.code ? `<h2>Game code: <span style="letter-spacing:4px">${Net.code}</span></h2><div class="row"><input type="text" readonly value="${link}" style="width:360px" onclick="this.select()"><button class="btn small" onclick="navigator.clipboard.writeText('${link}')">Copy invite link</button></div><p class="muted">This code stays the same every time you host, so friends can reuse the link.</p>` : '<h2>Solo</h2>'}
       <h3>Trainers (${ps.length}/4)</h3>${plist}
       <p class="muted">Progress is saved on the host's computer under each trainer's name: join with the same name to pick up where you left off. Enemy HP grows with the number of trainers; everyone earns the same coins.</p>
@@ -600,7 +602,7 @@ function title(err) {
   const art = ['wickit', 'tidepup', 'thornut', 'ampule', 'wyrmlet'].map(s => `<img src="${img(towerSprite(s, 1))}">`).join('');
   const code = params.get('join') || '';
   showModal(`<h1 style="text-align:center">CRITTERFORT</h1><div class="title-art">${art}</div>
-    <p style="text-align:center" class="muted">Co-op creature tower defense for 1–4 trainers.</p>
+    <p style="text-align:center" class="muted">Co-op creature tower defense for 1–4 trainers.</p>${SKIN.name ? `<p style="text-align:center" class="muted">Visual pack: <b>${esc(SKIN.name)}</b> · <a href="?skin=">use built-in look</a></p>` : ''}${SKIN.error ? `<p style="text-align:center;color:#ff8a8a">Visual pack not loaded: ${esc(SKIN.error)}</p>` : ''}
     <div class="row"><b>Your name</b> <input type="text" id="inName" maxlength="14" value="${esc(myName)}" placeholder="Trainer"></div>
     <div class="row"><button class="btn go" id="bHost">Host a game</button><button class="btn" id="bSolo">Play solo</button></div>
     <div class="row"><input type="text" id="inCode" maxlength="5" placeholder="CODE" value="${esc(code)}" style="width:90px;text-transform:uppercase;letter-spacing:3px"><button class="btn blue" id="bJoin">Join game</button></div>

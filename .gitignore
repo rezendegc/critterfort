@@ -1,1 +1,4 @@
 .claude/
+# visual packs stay private: only the example is published
+skins/*
+!skins/example/

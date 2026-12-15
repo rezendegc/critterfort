@@ -1,0 +1,7 @@
+{
+  "about": "Example visual pack. Copy this folder, rename it (letters, digits, - or _), and open the game with ?skin=<folder name>.",
+  "creatures": {
+    "wickit": { "names": ["Candle", "Lantern", "Bonfire"], "images": ["wickit.png"] },
+    "tidepup": { "names": ["Puddle", "Wave", "Tide"] }
+  }
+}

@@ -1,7 +1,8 @@
 // Procedural pixel-art sprites for the (original) creatures.
 // Each creature is drawn with simple shapes on a tiny canvas, then snapped to hard pixels,
 // given top light / bottom shade and a dark outline, so it reads as hand-made pixel art.
-import { TYPE_INFO, ENEMY, BOSSES, SPECIES } from './data.js?v=202612151632';
+import { TYPE_INFO, ENEMY, BOSSES, SPECIES } from './data.js?v=202612151646';
+import { SKIN } from './skin.js?v=202612151646';
 
 export const PX = 2; // screen pixels per art pixel
 
@@ -579,6 +580,12 @@ function genArt(g, s, A) {
 const cache = new Map();
 export function towerSprite(sp, stage) {
   const key = sp + stage; if (cache.has(key)) return cache.get(key);
+  const pic = SKIN.img[sp] && SKIN.img[sp][stage - 1];
+  if (pic) { // visual pack: fit the picture into a 48 px box, standing on the bottom edge; k = .5 draws it at the usual size
+    const W = 48, c = document.createElement('canvas'); c.width = c.height = W; c.k = .5;
+    const x = c.getContext('2d'), f = Math.min(W / pic.width, W / pic.height) * [.8, .9, 1][stage - 1], w = pic.width * f, h = pic.height * f;
+    x.imageSmoothingEnabled = f < 1; x.drawImage(pic, (W - w) / 2, W - h, w, h); cache.set(key, c); return c;
+  }
   const k = [.82, .95, 1.08][stage - 1];
   const c = make(24, k, g => ART[sp] ? ART[sp](g, stage) : genArt(g, stage, SPECIES[sp].art)); cache.set(key, c); return c;
 }
@@ -602,6 +609,6 @@ export function typeIcon(type, size = 14) {
   cache.set(key, c); return c;
 }
 export function spriteURL(canvas, scale = 2) {
-  const c = document.createElement('canvas'); c.width = canvas.width * scale; c.height = canvas.height * scale;
+  scale *= canvas.k || 1; const c = document.createElement('canvas'); c.width = canvas.width * scale; c.height = canvas.height * scale;
   const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(canvas, 0, 0, c.width, c.height); return c.toDataURL();
 }
