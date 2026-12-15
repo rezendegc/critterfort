@@ -252,7 +252,7 @@ function ring(x, y, r, stroke, fill) {
   ctx.setLineDash([6, 4]); ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
 }
 function fitCanvas() {
-  const st = $('#stage'); const s = Math.min(1.6, (st.clientWidth - 12) / cv.width, (st.clientHeight - 12) / cv.height);
+  const st = $('#stage'); const s = Math.min((st.clientWidth - 12) / cv.width, (st.clientHeight - 12) / cv.height);
   cv.style.width = Math.floor(cv.width * s) + 'px'; cv.style.height = Math.floor(cv.height * s) + 'px';
 }
 addEventListener('resize', fitCanvas);

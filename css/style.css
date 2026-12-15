@@ -18,9 +18,9 @@ button { font: inherit; cursor: pointer; }
 main { flex: 1; display: flex; min-height: 0; }
 #stage { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; min-width: 0; background: #0c0a12; }
 #cv { image-rendering: pixelated; box-shadow: 0 0 0 3px #000, 0 6px 30px #000a; cursor: crosshair; }
-#side { width: 300px; background: #1c1826; border-left: 3px solid #0c0a12; display: flex; flex-direction: column; overflow-y: auto; }
-#panel { padding: 8px; flex: 1; }
-#team { padding: 8px; border-top: 3px solid #0c0a12; background: #18141f; }
+#side { width: 300px; background: #1c1826; border-left: 3px solid #0c0a12; display: flex; flex-direction: column; overflow: hidden; min-height: 0; }
+#panel { padding: 8px; flex: 1; min-height: 0; overflow-y: auto; }
+#team { padding: 8px; border-top: 3px solid #0c0a12; background: #18141f; flex-shrink: 0; max-height: 35%; overflow-y: auto; }
 h3 { margin: 6px 0 4px; font-size: 13px; color: #c8bfe0; text-transform: uppercase; letter-spacing: 1px; }
 .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; }
 .card { background: #272135; border: 2px solid #3a3450; border-radius: 6px; padding: 3px; text-align: center; cursor: pointer; position: relative; font-size: 11px; }
