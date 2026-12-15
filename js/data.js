@@ -509,21 +509,21 @@ export const ENEMY = {
   dragon: { hp: 2.2, spd: .8, art: 'fish', name: 'Wild Drakeling' },
 };
 export const BOSSES = {
-  grovemaw: { name: 'Grovemaw', types: ['grass'], hp: 8, spd: .55, art: 'sprout', regen: .004, lives: 99, reward: 120,
+  grovemaw: { name: 'Grovemaw', types: ['grass'], hp: 9.5, spd: .55, art: 'sprout', regen: .004, lives: 99, reward: 120,
     desc: 'Regrows 0.4% HP per second.' },
-  stonejaw: { name: 'Stonejaw', types: ['rock', 'ground'], hp: 16, spd: .5, art: 'golem', armor: 6, lives: 99, reward: 150,
+  stonejaw: { name: 'Stonejaw', types: ['rock', 'ground'], hp: 20.8, spd: .5, art: 'golem', armor: 6, lives: 99, reward: 150,
     desc: 'Rock/Ground. Heavy armor. Water and Grass hit it x4.' },
-  glacius: { name: 'Glacius', types: ['ice', 'flying'], hp: 9.6, spd: .6, art: 'bird', air: true, noSlow: true, freezeTowers: 7, lives: 99, reward: 180,
+  glacius: { name: 'Glacius', types: ['ice', 'flying'], hp: 12.5, spd: .6, art: 'bird', air: true, noSlow: true, freezeTowers: 7, lives: 99, reward: 180,
     desc: 'Ice/Flying. Every 7s it freezes creatures near it. Rock hits it x4.' },
-  hollowking: { name: 'Hollow King', types: ['ghost', 'poison'], hp: 7, spd: .5, art: 'spirit', hidden: true, summon: 6, lives: 99, reward: 200,
+  hollowking: { name: 'Hollow King', types: ['ghost', 'poison'], hp: 8.5, spd: .5, art: 'spirit', hidden: true, summon: 6, lives: 99, reward: 200,
     desc: 'Ghost/Poison. Invisible without Ghost-sight. Summons wisps.' },
-  prismalith: { name: 'Prismalith', types: ['dragon'], hp: 11, spd: .45, art: 'fish', shift: ['fire', 'water', 'grass', 'electric', 'dragon'], lives: 99, reward: 300,
+  prismalith: { name: 'Prismalith', types: ['dragon'], hp: 12.1, spd: .45, art: 'fish', shift: ['fire', 'water', 'grass', 'electric', 'dragon'], lives: 99, reward: 300,
     desc: 'Changes type every 20% HP: Fire, Water, Grass, Electric, then Dragon.' },
-  magmaw: { name: 'Magmaw', types: ['fire', 'ground'], hp: 7, spd: .5, art: 'golem', armor: 4, noSlow: true, freezeTowers: 8, lives: 99, reward: 320,
+  magmaw: { name: 'Magmaw', types: ['fire', 'ground'], hp: 5.6, spd: .5, art: 'golem', armor: 4, noSlow: true, freezeTowers: 8, lives: 99, reward: 320,
     desc: 'Fire/Ground. Armored. Every 8s it erupts and stuns nearby creatures. Water hits it x4.' },
-  stormcaller: { name: 'Stormcaller', types: ['electric', 'flying'], hp: 5.5, spd: .7, art: 'bird', air: true, shield: 8, lives: 99, reward: 340,
+  stormcaller: { name: 'Stormcaller', types: ['electric', 'flying'], hp: 4.4, spd: .7, art: 'bird', air: true, shield: 8, lives: 99, reward: 340,
     desc: 'Electric/Flying. Every 8s it raises a 2s shield that blocks all damage. Ice and Rock hit it x2.' },
-  chimerex: { name: 'Chimerex', types: ['normal', 'dragon'], hp: 7, spd: .45, art: 'critter', split: ['chimflare', 'chimtide', 'chimbloom'], lives: 99, reward: 400,
+  chimerex: { name: 'Chimerex', types: ['normal', 'dragon'], hp: 6.5, spd: .45, art: 'critter', split: ['chimflare', 'chimtide', 'chimbloom'], lives: 99, reward: 400,
     desc: 'Normal/Dragon. When beaten it splits into three heads: Fire, Water and Grass.' },
   chimflare: { name: 'Flare Head', types: ['fire'], hp: 5, spd: .7, art: 'critter', lives: 99, reward: 100, mini: true, desc: '' },
   chimtide: { name: 'Tide Head', types: ['water'], hp: 5, spd: .7, art: 'fish', lives: 99, reward: 100, mini: true, desc: '' },
@@ -532,13 +532,16 @@ export const BOSSES = {
 
 // ---------- levels ----------
 // Grid is 22 x 13 tiles. Path = waypoints (axis aligned). Waves: groups of [type|boss, count, gap seconds, delay].
-export const COLS = 22, ROWS = 13;
+export const COLS = 22, ROWS = 13; // default map size; levels may set size: [cols, rows]
+// Individual coins: the trainer whose creature lands the KO gets the full reward,
+// every other trainer gets this share of it. Wave bonuses go to everyone in full.
+export const KILL_SHARE = .4;
 const g = (k, n, gap = .8, at = 0) => ({ k, n, gap, at });
 export const LEVELS = [
   {
-    name: 'Sunny Meadow', theme: 'meadow', base: 24, start: 260, unlocks: ['plumpkit', 'wickit', 'tidepup', 'thornut', 'ampule'],
-    path: [[-1, 2], [5, 2], [5, 9], [11, 9], [11, 3], [17, 3], [17, 10], [22, 10]],
-    water: [[0, 5, 3, 3], [13, 6, 3, 2]], trees: .07,
+    name: 'Sunny Meadow', theme: 'meadow', base: 32, start: 260, unlocks: ['plumpkit', 'wickit', 'tidepup', 'thornut', 'ampule'],
+    size: [16, 10], path: [[-1, 1], [13, 1], [13, 5], [2, 5], [2, 8], [16, 8]],
+    water: [[5, 2, 2, 2]], trees: .07,
     waves: [
       [g('normal', 8, 1.1)],
       [g('grass', 10, 1.0)],
@@ -551,9 +554,9 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Rocky Pass', theme: 'rocky', base: 120, start: 300, unlocks: ['pebblin', 'beetlet', 'kitefin'],
-    path: [[-1, 6], [3, 6], [3, 1], [9, 1], [9, 11], [14, 11], [14, 4], [19, 4], [19, 8], [22, 8]],
-    water: [[5, 8, 2, 3]], trees: .05, rocks: .08,
+    name: 'Rocky Pass', theme: 'rocky', base: 150, start: 300, unlocks: ['pebblin', 'beetlet', 'kitefin'],
+    size: [18, 11], path: [[3, -1], [3, 8], [14, 8], [14, 2], [7, 2], [7, 5], [18, 5]],
+    water: [[9, 9, 3, 2]], trees: .05, rocks: .08,
     waves: [
       [g('rock', 8, 1.2)],
       [g('bug', 20, .4)],
@@ -568,9 +571,9 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Frozen Lake', theme: 'snow', base: 182, start: 340, unlocks: ['frostbun', 'knuckub', 'toxitad'],
-    path: [[-1, 1], [6, 1], [6, 10], [15, 10], [15, 2], [19, 2], [19, 11], [22, 11]],
-    water: [[8, 3, 6, 6]], trees: .05,
+    name: 'Frozen Lake', theme: 'snow', base: 146, start: 340, unlocks: ['frostbun', 'knuckub', 'toxitad'],
+    size: [20, 12], path: [[-1, 10], [4, 10], [4, 1], [9, 1], [9, 10], [14, 10], [14, 1], [20, 1]],
+    water: [[5, 4, 3, 4], [15, 5, 4, 4]], trees: .05,
     waves: [
       [g('ice', 12, .8)],
       [g('normal', 20, .45)],
@@ -585,9 +588,9 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Haunted Woods', theme: 'haunted', base: 185, start: 380, unlocks: ['mindle', 'moundle', 'wispurr'],
-    path: [[-1, 11], [4, 11], [4, 2], [8, 2], [8, 8], [12, 8], [12, 1], [17, 1], [17, 11], [20, 11], [20, 4], [22, 4]],
-    water: [[14, 4, 2, 3]], trees: .2,
+    name: 'Haunted Woods', theme: 'haunted', base: 231, start: 380, unlocks: ['mindle', 'moundle', 'wispurr'],
+    size: [22, 13], path: [[-1, 6], [6, 6], [6, 1], [15, 1], [15, 11], [6, 11], [6, 8], [22, 8]],
+    water: [[9, 3, 3, 3]], trees: .2,
     waves: [
       [g('ghost', 10, 1.0)],
       [g('poison', 12, .7)],
@@ -604,9 +607,9 @@ export const LEVELS = [
     ],
   },
   {
-    name: "Dragon's Spire", theme: 'spire', base: 380, start: 420, unlocks: ['wyrmlet'],
-    path: [[-1, 3], [8, 3], [8, 9], [3, 9], [3, 11], [13, 11], [13, 1], [18, 1], [18, 8], [22, 8]],
-    water: [[15, 10, 4, 2]], trees: .06, rocks: .06,
+    name: "Dragon's Spire", theme: 'spire', base: 342, start: 420, unlocks: ['wyrmlet'],
+    size: [14, 14], path: [[-1, 1], [12, 1], [12, 12], [1, 12], [1, 4], [9, 4], [9, 9], [4, 9], [4, 7], [7, 7]],
+    water: [[10, 6, 1, 2]], trees: .06, rocks: .06,
     waves: [
       [g('dragon', 6, 1.6)],
       [g('fire', 14, .5), g('electric', 12, .45, 3)],
@@ -623,8 +626,8 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Volcanic Rift', theme: 'volcano', base: 430, start: 460,
-    path: [[-1, 9], [4, 9], [4, 2], [10, 2], [10, 10], [16, 10], [16, 3], [22, 3]],
+    name: 'Volcanic Rift', theme: 'volcano', base: 387, start: 460,
+    size: [22, 12], path: [[-1, 9], [4, 9], [4, 2], [10, 2], [10, 10], [16, 10], [16, 3], [22, 3]],
     lava: [[12, 4, 3, 4], [0, 1, 3, 2], [18, 8, 3, 3]], rocks: .1, trees: .02,
     waves: [
       [g('fire', 16, .5)],
@@ -640,7 +643,7 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'Storm Peaks', theme: 'storm', base: 340, start: 500,
+    name: 'Storm Peaks', theme: 'storm', base: 408, start: 500,
     paths: [
       [[-1, 2], [7, 2], [7, 6], [14, 6], [14, 2], [22, 2]],
       [[-1, 10], [10, 10], [10, 6], [14, 6], [14, 2], [22, 2]],
@@ -661,12 +664,12 @@ export const LEVELS = [
     ],
   },
   {
-    name: 'The Last Bastion', theme: 'bastion', base: 330, start: 540,
+    name: 'The Last Bastion', theme: 'bastion', base: 320, start: 540,
     paths: [
-      [[-1, 1], [5, 1], [5, 5], [12, 5], [12, 1], [18, 1], [18, 6], [22, 6]],
-      [[-1, 11], [5, 11], [5, 8], [12, 8], [12, 11], [18, 11], [18, 6], [22, 6]],
+      [[-1, 1], [5, 1], [5, 5], [12, 5], [12, 1], [19, 1], [19, 7], [24, 7]],
+      [[-1, 12], [5, 12], [5, 9], [12, 9], [12, 12], [19, 12], [19, 7], [24, 7]],
     ],
-    water: [[7, 6, 4, 2]], trees: .05, rocks: .05,
+    size: [24, 14], water: [[7, 6, 4, 2]], trees: .05, rocks: .05,
     waves: [
       [g('normal', 24, .35), g('bug', 30, .2, 2)],
       [g('fire', 16, .5), g('water', 16, .5, 2), g('grass', 16, .5, 4)],
@@ -689,7 +692,9 @@ LEVELS.forEach((L, i) => { L.unlocks = SPECIES_ORDER.filter(s => SPECIES[s].unlo
 export const BOSS_DROP = Object.fromEntries(SPECIES_ORDER.filter(s => SPECIES[s].rare && SPECIES[s].rare !== 'flawless').map(s => [SPECIES[s].rare, s]));
 
 export const START_LIVES = 40;
-export const playerHpScale = n => 0.15 + 0.85 * n; // HP grows with players (each brings their own coins)
+// HP grows with players. Coins are personal (KO bonus + shared cut), so each extra trainer adds less than a full share.
+export const HP_SCALE = { base: .4, per: .6, crowd: .3 }; // crowd: a 4th trainer has fewer good tiles left
+export const playerHpScale = n => HP_SCALE.base + HP_SCALE.per * n - HP_SCALE.crowd * Math.max(0, n - 3);
 // Per-wave enemy HP growth inside a level.
 export const waveHp = (lv, w) => LEVELS[lv].base * (1 + 0.14 * w);
 export const killReward = (lv) => 3 + lv;

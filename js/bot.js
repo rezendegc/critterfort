@@ -15,7 +15,7 @@ function pathSamples(map) {
 export function bestSpot(g, sp) {
   const S = D.SPECIES[sp], r = S.range + .3, samples = pathSamples(g.map);
   let best = null, bs = -1;
-  for (let y = 0; y < D.ROWS; y++) for (let x = 0; x < D.COLS; x++) {
+  for (let y = 0; y < g.map.rows; y++) for (let x = 0; x < g.map.cols; x++) {
     if (!g.tileFree(x, y, sp)) continue;
     let n = 0; for (const p of samples) if ((p.x - x - .5) ** 2 + (p.y - y - .5) ** 2 <= r * r) n++;
     if (n > bs) { bs = n; best = { c: x, r: y }; }

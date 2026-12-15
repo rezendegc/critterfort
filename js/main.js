@@ -109,8 +109,9 @@ function buildBg() {
   const x = c.getContext('2d'); const rnd = mulberry32(game.level * 31 + 5);
   const px = (a, b, col, w = 1, h = 1) => { x.fillStyle = col; x.fillRect(a * PX, b * PX, w * PX, h * PX); };
   const A = TS / PX; // art pixels per tile
-  const tile = (cx, cy) => (cx < 0 || cy < 0 || cx >= D.COLS || cy >= D.ROWS) ? -1 : map.grid[cy][cx];
-  for (let r = 0; r < D.ROWS; r++) for (let q = 0; q < D.COLS; q++) {
+  const COLS = map.cols, ROWS = map.rows;
+  const tile = (cx, cy) => (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) ? -1 : map.grid[cy][cx];
+  for (let r = 0; r < ROWS; r++) for (let q = 0; q < COLS; q++) {
     const t = map.grid[r][q], ox = q * A, oy = r * A;
     x.fillStyle = th.g[(q + r) % 2 ? 0 : 1]; x.fillRect(q * TS, r * TS, TS, TS);
     for (let i = 0; i < 7; i++) px(ox + Math.floor(rnd() * A), oy + Math.floor(rnd() * A), th.g[2], 1, 1 + (rnd() < .5 ? 1 : 0));
@@ -119,7 +120,7 @@ function buildBg() {
       for (let i = 0; i < 6; i++) px(ox + Math.floor(rnd() * A), oy + Math.floor(rnd() * A), th.p[1], 2, 1);
       const ed = shade(th.p[0], .75);
       if (tile(q, r - 1) !== 1) px(ox, oy, ed, A, 1); if (tile(q, r + 1) !== 1) px(ox, oy + A - 1, ed, A, 1);
-      if (tile(q - 1, r) !== 1 && q > 0) px(ox, oy, ed, 1, A); if (tile(q + 1, r) !== 1 && q < D.COLS - 1) px(ox + A - 1, oy, ed, 1, A);
+      if (tile(q - 1, r) !== 1 && q > 0) px(ox, oy, ed, 1, A); if (tile(q + 1, r) !== 1 && q < COLS - 1) px(ox + A - 1, oy, ed, 1, A);
     } else if (t === 2) {
       x.fillStyle = th.w; x.fillRect(q * TS, r * TS, TS, TS);
       for (let i = 0; i < 3; i++) px(ox + 2 + Math.floor(rnd() * (A - 6)), oy + 2 + Math.floor(rnd() * (A - 3)), shade(th.w, 1.4), 3, 1);
@@ -143,8 +144,8 @@ function buildBg() {
   }
   // spawn caves (one per route) and the fort at the exit
   const e = map.pts[map.pts.length - 1];
-  for (const R of map.routes) { const s = R.pts[0]; x.fillStyle = '#1a1420'; x.beginPath(); x.arc((s.x + .5) * TS, s.y * TS, 18, 0, 7); x.fill(); }
-  const fx = Math.min(D.COLS - 1, Math.floor(e.x - .5)) * TS, fy = Math.floor(e.y) * TS - 8;
+  for (const R of map.routes) { const s = R.pts[0]; x.fillStyle = '#1a1420'; x.beginPath(); x.arc((s.x < 0 ? s.x + .5 : s.x) * TS, (s.y < 0 ? s.y + .5 : s.y) * TS, 18, 0, 7); x.fill(); }
+  const fx = Math.min(COLS - 1, Math.floor(e.x - .5)) * TS, fy = Math.min(ROWS - 1, Math.floor(e.y)) * TS - 8;
   x.fillStyle = '#7a4a2a'; x.fillRect(fx + 4, fy, 32, 44); x.fillStyle = '#5a321a';
   for (let i = 0; i < 4; i++) x.fillRect(fx + 4 + i * 8, fy - 6, 6, 8);
   x.fillStyle = '#2a1a10'; x.fillRect(fx + 13, fy + 22, 14, 22);
@@ -157,7 +158,7 @@ let tNow = 0;
 function draw() {
   if (!game) { ctx.fillStyle = '#0c0a12'; ctx.fillRect(0, 0, cv.width, cv.height); return; }
   const key = game.level + ':' + game.map.li;
-  if (key !== bgKey) { bg = buildBg(); bgKey = key; }
+  if (key !== bgKey) { cv.width = game.map.cols * TS; cv.height = game.map.rows * TS; fitCanvas(); bg = buildBg(); bgKey = key; }
   ctx.drawImage(bg, 0, 0);
   const selT = ui.tower && game.towers.find(t => t.id === ui.tower);
   const hovT = ui.hover && game.towers.find(t => t.c === ui.hover.c && t.r === ui.hover.r);
@@ -251,7 +252,7 @@ function ring(x, y, r, stroke, fill) {
   ctx.setLineDash([6, 4]); ctx.strokeStyle = stroke; ctx.lineWidth = 2; ctx.stroke(); ctx.setLineDash([]);
 }
 function fitCanvas() {
-  const st = $('#stage'); const s = Math.min((st.clientWidth - 12) / cv.width, (st.clientHeight - 12) / cv.height);
+  const st = $('#stage'); const s = Math.min(1.6, (st.clientWidth - 12) / cv.width, (st.clientHeight - 12) / cv.height);
   cv.style.width = Math.floor(cv.width * s) + 'px'; cv.style.height = Math.floor(cv.height * s) + 'px';
 }
 addEventListener('resize', fitCanvas);
@@ -280,7 +281,7 @@ function refreshAll() { renderPanel(); renderTop(); renderTeam(); syncModal(); }
 // ---------- input ----------
 function tileAt(ev) {
   const r = cv.getBoundingClientRect();
-  return { c: Math.floor((ev.clientX - r.left) / r.width * D.COLS), r: Math.floor((ev.clientY - r.top) / r.height * D.ROWS) };
+  return { c: Math.floor((ev.clientX - r.left) / r.width * game.map.cols), r: Math.floor((ev.clientY - r.top) / r.height * game.map.rows) };
 }
 cv.addEventListener('mousemove', ev => { ui.hover = tileAt(ev); });
 cv.addEventListener('mouseleave', () => { ui.hover = null; });
@@ -482,7 +483,7 @@ function syncModal() {
     const link = Net.code ? `${location.origin}${location.pathname}?join=${Net.code}` : '';
     h = `<h1>CRITTERFORT</h1>${Net.code ? `<h2>Game code: <span style="letter-spacing:4px">${Net.code}</span></h2><div class="row"><input type="text" readonly value="${link}" style="width:360px" onclick="this.select()"><button class="btn small" onclick="navigator.clipboard.writeText('${link}')">Copy invite link</button></div>` : '<h2>Solo run</h2>'}
       <h3>Trainers (${ps.length}/4)</h3>${plist}
-      <p class="muted">Enemy HP grows with the number of trainers. Everyone earns the same coins from every KO and wave.</p>
+      <p class="muted">Enemy HP grows with the number of trainers. Coins are personal: the trainer whose creature lands a KO gets the full reward, everyone else gets a ${Math.round(D.KILL_SHARE * 100)}% cut. Wave bonuses go to everyone. Share with the gift button.</p>
       ${host ? `<button class="btn go" data-act="ctl" data-v="start">Start the run ▶</button>` : '<p>Waiting for the host to start…</p>'}`;
   } else if (ph === 'brief') {
     const L = level();

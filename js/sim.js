@@ -10,7 +10,8 @@ export function mulberry32(a) {
 // Tiles: 0 grass, 1 path, 2 water, 3 tree, 4 rock, 5 lava
 export function buildMap(li) {
   const L = D.LEVELS[li];
-  const grid = Array.from({ length: D.ROWS }, () => new Array(D.COLS).fill(0));
+  const [cols, rows] = L.size || [D.COLS, D.ROWS];
+  const grid = Array.from({ length: rows }, () => new Array(cols).fill(0));
   const routes = [];
   for (const path of L.paths || [L.path]) {
     const pts = path.map(([c, r]) => ({ x: c + .5, y: r + .5 }));
@@ -18,7 +19,7 @@ export function buildMap(li) {
       let [c0, r0] = path[i]; const [c1, r1] = path[i + 1];
       const dc = Math.sign(c1 - c0), dr = Math.sign(r1 - r0);
       while (true) {
-        if (c0 >= 0 && c0 < D.COLS && r0 >= 0 && r0 < D.ROWS) grid[r0][c0] = 1;
+        if (c0 >= 0 && c0 < cols && r0 >= 0 && r0 < rows) grid[r0][c0] = 1;
         if (c0 === c1 && r0 === r1) break; c0 += dc; r0 += dr;
       }
     }
@@ -29,12 +30,12 @@ export function buildMap(li) {
   const fill = (rects, v) => { for (const [c, r, w, h] of rects || []) for (let y = r; y < r + h; y++) for (let x = c; x < c + w; x++) if (grid[y] && grid[y][x] === 0) grid[y][x] = v; };
   fill(L.water, 2); fill(L.lava, 5);
   const rnd = mulberry32(li * 7919 + 13);
-  for (let y = 0; y < D.ROWS; y++) for (let x = 0; x < D.COLS; x++) {
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
     if (grid[y][x] !== 0) continue;
     const v = rnd();
     if (v < (L.trees || 0)) grid[y][x] = 3; else if (v < (L.trees || 0) + (L.rocks || 0)) grid[y][x] = 4;
   }
-  return { grid, routes, pts: routes[0].pts, seg: routes[0].seg, len: routes[0].len, li };
+  return { grid, cols, rows, routes, pts: routes[0].pts, seg: routes[0].seg, len: routes[0].len, li };
 }
 export function posAt(map, d, ri = 0) {
   const R = map.routes[ri] || map.routes[0];
@@ -118,7 +119,7 @@ export class Game {
 
   // ----- towers -----
   tileFree(c, r, sp) {
-    if (c < 0 || r < 0 || c >= D.COLS || r >= D.ROWS) return false;
+    if (c < 0 || r < 0 || c >= this.map.cols || r >= this.map.rows) return false;
     const t = this.map.grid[r][c];
     const ty = D.SPECIES[sp].type;
     if (t === 2) { if (ty !== 'water' && ty !== 'ice') return false; } else if (t !== 0) return false;
@@ -410,7 +411,8 @@ export class Game {
     if (this.stats.reach) this.stats.reach[e.w] = Math.max(this.stats.reach[e.w] || 0, e.dist / routeLen(this.map, e.route));
     let r = e.boss ? e.reward : D.killReward(this.level);
     if (t) { t.kills++; if (t.S.reap) r += t.S.reap; }
-    for (const p of Object.values(this.players)) p.money += r;
+    const own = t && this.players[t.owner], ps = Object.values(this.players);
+    for (const p of ps) p.money += !own || ps.length === 1 || p === own ? r : Math.round(r * D.KILL_SHARE * 10) / 10;
     this.addFx('poof', e.x, e.y, e.boss ? 1.5 : .6, D.TYPE_INFO[e.types[0]].color);
     this.addFx('txt', e.x, e.y - .3, 0, '#ffd84a', 0, 0, '+' + r);
     if (e.boss && this.auth) {
