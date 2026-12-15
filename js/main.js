@@ -74,7 +74,7 @@ function handleEvents(list) {
   for (const e of list) {
     const [k, a] = e.split(':');
     if (k === 'wave') sfx('wave');
-    else if (k === 'leak') sfx('leak');
+    else if (k === 'leak') { sfx('leak'); if (+a > 1) toast(`Leak combo ×${a}! Each leak this wave now costs ${a}× lives.`); }
     else if (k === 'place') sfx('place');
     else if (k === 'up') sfx('up');
     else if (k === 'sell') sfx('sell');
@@ -303,7 +303,8 @@ cv.addEventListener('click', ev => {
 });
 addEventListener('keydown', ev => {
   if (ev.target.tagName === 'INPUT') return;
-  if (ev.key === 'Escape') { ui.sel = null; ui.tower = null; renderPanel(true); }
+  if (ev.key === 'Escape') { if (modalKey === 'chart') { hideModal(); syncModal(); } ui.sel = null; ui.tower = null; renderPanel(true); }
+  if (ev.key === 'w' || ev.key === 'W') { if (modalKey === 'chart') { hideModal(); syncModal(); } else showWaves(); }
   if (!game || game.phase !== 'play') return;
   if (ev.key === ' ') { ev.preventDefault(); send({ a: 'wave' }); }
   if (ev.key === 'l' || ev.key === 'L') { const t = game.towers.find(x => x.id === ui.tower); if (t) send({ a: 'lvl', id: t.id }); }
@@ -325,6 +326,7 @@ document.addEventListener('pointerdown', ev => {
   else if (a === 'ready') send({ a: 'ready', v: !P().ready });
   else if (a === 'ctl') ctl(el.dataset.v);
   else if (a === 'close') hideModal();
+  else if (a === 'closeup') { ui.tower = null; ui.sellArm = 0; }
   renderPanel(true);
 });
 document.addEventListener('change', ev => {
@@ -334,6 +336,7 @@ $('#btnWave').onclick = () => send({ a: 'wave' });
 $('#chkAuto').onchange = ev => send({ a: 'auto', v: ev.target.checked });
 $('#btnSpeed').onclick = () => { if (game && game.auth) send({ a: 'speed', v: game.speed === 1 ? 2 : game.speed === 2 ? 3 : 1 }); };
 $('#btnMute').onclick = () => { setMute(!isMuted()); renderTop(); };
+$('#btnWaves').onclick = showWaves;
 $('#btnChart').onclick = () => showModal(chartHTML() + '<p><button class="btn" data-act="close">Close</button></p>', 'chart');
 
 // tooltips
@@ -368,13 +371,16 @@ function renderTeam() {
   const h = '<h3>Team</h3>' + ps.map(p => `<div class="player"><span class="dot" style="background:${p.color}"></span><b>${esc(p.name)}</b>${p.id === me ? ' <span class="muted">(you)</span>' : ''} ${p.focus.map(t => chip(t)).join('')}<span class="m">● ${Math.floor(p.money)}</span>${p.id !== me && game.phase === 'play' ? `<button class="btn small" data-act="gift" data-to="${p.id}" data-tip="Give 50 coins">+50</button>` : ''}</div>`).join('');
   if ($('#team')._h !== h) { $('#team').innerHTML = h; $('#team')._h = h; }
 }
-let panelHTML = '';
+let panelHTML = '', upgHTML = '';
 function renderPanel(force) {
   if (!game) return;
   let h = '';
   const t = ui.tower != null && game.towers.find(x => x.id === ui.tower);
-  if (game.phase === 'play' && t) h = towerPanel(t); else { if (ui.tower && !t) ui.tower = null; h = shopPanel(); }
+  if (ui.tower && !t) ui.tower = null;
+  h = shopPanel();
   if (force || h !== panelHTML) { $('#panel').innerHTML = h; panelHTML = h; }
+  const u = game.phase === 'play' && t ? `<button class="x" data-act="closeup" title="Close (Esc)">✕</button>` + towerPanel(t) : '';
+  if (force || u !== upgHTML) { const el = $('#upg'); el.innerHTML = u; el.classList.toggle('hidden', !u); upgHTML = u; }
 }
 function effHint(type) {
   const L = level(); if (game.waveIdx >= L.waves.length) return '';
@@ -457,6 +463,30 @@ function towerPanel(t) {
 }
 
 // ---------- modals ----------
+function wavesTable(L, cur) {
+  const rows = L.waves.map((wv, i) => {
+    const isBoss = wv.some(g => D.BOSSES[g.k]);
+    const groups = wv.map(g => {
+      const B = D.BOSSES[g.k];
+      if (B) return `<b style="color:#ff9a7a">BOSS ${esc(B.name)}</b> ${(B.shift || B.types).map(t => chip(t)).join('')} <span class="muted">${esc(B.desc)}</span>`;
+      const E = D.ENEMY[g.k]; const tags = [E.air && 'flying', E.hidden && 'hidden', E.armor && 'armored', E.regen && 'regrows', E.blink && 'teleports', E.noSlow && "can't be slowed"].filter(Boolean);
+      return `${chip(g.k, ' ×' + g.n)} <span class="muted">${tags.join(', ')}</span>`;
+    }).join('<br>');
+    const weak = [...new Set(wv.flatMap(g => { const B = D.BOSSES[g.k]; return B ? (B.shift ? [] : D.weaknesses(B.types)) : D.weaknesses([g.k]); }))];
+    const imm = [...new Set(wv.flatMap(g => { const B = D.BOSSES[g.k]; const ts = B ? B.types : [g.k]; return D.TYPES.filter(a => D.eff(a, ts) === 0); }))];
+    const cls = [isBoss ? 'boss' : '', cur >= 0 && i < cur ? 'done' : '', i === cur ? 'cur' : ''].join(' ');
+    return `<tr class="${cls}"><td><b>${i + 1}</b>${i === cur ? ' ◀' : ''}</td><td>${groups}</td><td>${weak.map(t => chip(t)).join(' ')}</td><td>${imm.map(t => chip(t, '', 'dim')).join(' ')}</td></tr>`;
+  }).join('');
+  return `<table class="waves"><tr class="muted"><td>#</td><td>Enemies</td><td>Weak to (×2)</td><td>Immune to</td></tr>${rows}</table>`;
+}
+function showWaves() {
+  if (!game) return;
+  const L = level();
+  showModal(`<button class="x" data-act="close" title="Close (Esc)">✕</button><h1>Level ${game.level + 1}: ${esc(L.name)}</h1>
+    <p class="muted">Wave ${Math.min(game.waveIdx, L.waves.length)}/${L.waves.length} done. ◀ marks the next wave. Leaks combo: in each wave the 1st–3rd leaks cost 1×, the 4th–6th 2×, the 7th–9th 3×…</p>
+    ${wavesTable(L, game.phase === 'play' ? game.waveIdx : -1)}
+    <p><button class="btn" data-act="close">Close</button></p>`, 'chart');
+}
 function rareLine(L) {
   const bits = [];
   for (const w of L.waves) for (const g of w) { const sp = D.BOSS_DROP[g.k]; if (sp && !game.rare.includes(sp)) bits.push(`Defeat <b>${esc(D.BOSSES[g.k].name)}</b> to unlock a rare ${chip(D.SPECIES[sp].type)}${chip(D.SPECIES[sp].type2)} creature.`); }
@@ -488,24 +518,12 @@ function syncModal() {
   } else if (ph === 'brief') {
     const L = level();
     const newSp = L.unlocks.map(sp => `<div class="card" style="width:96px" data-tip="${esc(D.SPECIES[sp].blurb)}"><img src="${img(towerSprite(sp, 1))}"><div>${D.SPECIES[sp].names[0]}</div>${chip(D.SPECIES[sp].type)}</div>`).join('');
-    const rows = L.waves.map((wv, i) => {
-      const isBoss = wv.some(g => D.BOSSES[g.k]);
-      const groups = wv.map(g => {
-        const B = D.BOSSES[g.k];
-        if (B) return `<b style="color:#ff9a7a">BOSS ${esc(B.name)}</b> ${(B.shift || B.types).map(t => chip(t)).join('')} <span class="muted">${esc(B.desc)}</span>`;
-        const E = D.ENEMY[g.k]; const tags = [E.air && 'flying', E.hidden && 'hidden', E.armor && 'armored', E.regen && 'regrows', E.blink && 'teleports', E.noSlow && "can't be slowed"].filter(Boolean);
-        return `${chip(g.k, ' ×' + g.n)} <span class="muted">${tags.join(', ')}</span>`;
-      }).join('<br>');
-      const weak = [...new Set(wv.flatMap(g => { const B = D.BOSSES[g.k]; return B ? (B.shift ? [] : D.weaknesses(B.types)) : D.weaknesses([g.k]); }))];
-      const imm = [...new Set(wv.flatMap(g => { const B = D.BOSSES[g.k]; const ts = B ? B.types : [g.k]; return D.TYPES.filter(a => D.eff(a, ts) === 0); }))];
-      return `<tr class="${isBoss ? 'boss' : ''}"><td><b>${i + 1}</b></td><td>${groups}</td><td>${weak.map(t => chip(t)).join(' ')}</td><td>${imm.map(t => chip(t, '', 'dim')).join(' ')}</td></tr>`;
-    }).join('');
     const p = P();
     h = `<h1>Level ${game.level + 1}: ${esc(L.name)}</h1>
       ${L.unlocks.length ? `<h3>New creatures</h3><div class="row">${newSp}</div>` : ''}
       ${rareLine(L)}
       <h3>Waves: clear all ${L.waves.length} to move on</h3>
-      <table class="waves"><tr class="muted"><td>#</td><td>Enemies</td><td>Weak to (×2)</td><td>Immune to</td></tr>${rows}</table>
+      ${wavesTable(L, -1)}
       <h3>Claim your focus types</h3><div class="row focus">${D.TYPES.map(t => chip(t, '', p.focus.includes(t) ? '' : 'dim').replace('<span', `<span data-act="focus" data-type="${t}"`)).join(' ')}</div>
       <p class="muted">Split the elements between you so every wave has a counter. Starting coins: ${L.start} each.${ps.some(x => x.box.length) ? ' Creatures from earlier levels wait in your boxes.' : ''}</p>
       <h3>Trainers</h3>${plist}

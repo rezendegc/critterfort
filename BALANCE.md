@@ -44,6 +44,7 @@ Bots are worse than people at placing creatures and spreading upgrades, so real 
 - **Ghost-sight is the real gate on Level 4.** A hit from a creature that can see ghosts now reveals that ghost to every creature for 2 seconds. Before that change, Ghost waves were all-or-nothing.
 - **Mythics need a flawless clear on level 3 or later.** Without that limit, bots unlocked all three mythics on the first three levels.
 - **Boss mechanics in the expansion:** Magmaw erupts and stuns nearby creatures, Stormcaller raises a 2-second shield every 8 seconds (damage and DoT both blocked), and Chimerex splits into Fire, Water and Grass heads, so a single-type team can't finish it.
+- **Leak combo** (1×, 1×, 1×, 2×, 2×, 2×, 3× … per wave). Re-checked with 4 seeds each: smart teams were unchanged (they rarely leak), and leaky random/neutral teams lost a few more lives per level.
 - **Enemy HP grows with player count** (`0.15 + 0.85 × players`, minus 0.15 for a fourth player). Every trainer earns every coin, so each one adds a full share of income.
 
 ## Sources

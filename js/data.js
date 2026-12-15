@@ -697,3 +697,6 @@ export const waveHp = (lv, w) => LEVELS[lv].base * (1 + 0.14 * w);
 export const killReward = (lv) => 3 + lv;
 export const waveBonus = (lv, w) => 50 + 12 * w + 10 * lv;
 export const leakCost = e => e.boss ? e.lives : (e.k === 'dragon' ? 3 : e.k === 'rock' || e.k === 'fighting' ? 2 : 1);
+// Leak combo: within one wave, every LEAK_COMBO leaks raise the multiplier by 1 (1,1,1,2,2,2,3,...).
+export const LEAK_COMBO = 3;
+export const leakMult = n => 1 + Math.floor((n - 1) / LEAK_COMBO);

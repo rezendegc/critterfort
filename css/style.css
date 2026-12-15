@@ -81,3 +81,12 @@ input[type=text] { background: #120f1a; color: #fff; border: 2px solid #3a3450; 
 .card.rare { border-color: #a070ff; background: #2a2240; }
 .card .q { display: block; font-size: 30px; line-height: 48px; color: #a070ff; }
 .rare-line { background: #2a2240; border: 1px solid #a070ff; border-radius: 6px; padding: 6px 8px; }
+main { position: relative; }
+#upg { position: absolute; top: 8px; right: 311px; width: 300px; max-height: calc(100% - 16px); overflow-y: auto; background: #1c1826; border: 3px solid #0c0a12; border-radius: 8px; padding: 8px; z-index: 5; box-shadow: 0 8px 30px #000c; }
+.x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 2px solid #0c0a12; border-radius: 6px; background: #b8402a; color: #fff; font-weight: bold; line-height: 1; padding: 0; z-index: 2; }
+.x:hover { filter: brightness(1.2); }
+#upg .tw-head { padding-right: 30px; }
+#modalbox { position: relative; }
+.waves tr.done { opacity: .4; }
+.waves tr.cur { background: #3a3020; }
+@media (max-width: 900px) { #upg { right: 241px; width: 250px; } }

@@ -252,9 +252,13 @@ export class Game {
       if (e.ft) { e.ft -= dt; if (e.ft <= 0) { e.ft = B.freezeTowers; for (const t of this.towers) if (Math.hypot(t.x - e.x, t.y - e.y) < 2.6) { t.frozen = 2.5; } this.addFx('freeze', e.x, e.y); this.ev('freeze'); } }
       if (e.st) { e.st -= dt; if (e.st <= 0) { e.st = B.summon; for (let i = 0; i < 2; i++) this.spawn('ghost', e.w, Math.max(0, e.dist - .3 - i * .4)); } }
       if (e.dist >= routeLen(this.map, e.route) && !e.dead) {
-        e.dead = true; const c = D.leakCost(e); this.lives -= c;
+        e.dead = true;
+        // combo: in each wave, leaks 1-3 cost 1x, 4-6 cost 2x, 7-9 cost 3x ...
+        const ln = this.stats.leakN || (this.stats.leakN = []); ln[e.w] = (ln[e.w] || 0) + 1;
+        const mult = D.leakMult(ln[e.w]), c = e.boss ? D.leakCost(e) : D.leakCost(e) * mult; this.lives -= c;
         this.stats.leaks.push(c); if (this.stats.waveLeaks) this.stats.waveLeaks[e.w] = (this.stats.waveLeaks[e.w] || 0) + c;
-        this.ev('leak');
+        if (mult > 1) this.addFx('txt', e.x - .6, e.y - .5, 0, '#ff5a5a', 0, 0, `-${c} ×${mult}`);
+        this.ev(mult > 1 && (ln[e.w] - 1) % D.LEAK_COMBO === 0 ? 'leak:' + mult : 'leak');
       }
     }
     // towers
