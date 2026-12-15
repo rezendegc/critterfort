@@ -457,6 +457,74 @@ export const SPECIES = {
     b: [U('Dark Sun', '+40% speed', s => { s.rate *= 1.4; }), U('Umbra', 'Slows 30%', s => { s.slow = { f: .3, d: 1.2 }; }), U('Night Fall', 'Curse +45%', s => { s.curse = { f: .45, d: 3 }; })],
   },
 };
+// ----- later-band creatures (2 per type), built from attack kits so each band brings fresh counters -----
+// kit: base attack + upgrade paths; band 3 creatures hit 1.3x and band 4 1.7x harder than early ones at the same level.
+const KIT = {
+  bolt: { atk: 'proj', dmg: 11, rate: 1.0, range: 3.0, role: 'Multi-shot',
+    a: [U('Sharpen', '+40% damage', s => { s.dmg *= 1.4; }), U('Double Shot', 'Shoots 2 targets', s => { s.multi = Math.max(s.multi, 2); }), U('Barrage', 'Shoots 4 targets, +50% damage', s => { s.multi = 4; s.dmg *= 1.5; })],
+    b: [U('Far Sight', '+0.7 range', s => { s.range += .7; }), U('Quick Draw', '+40% attack speed', s => { s.rate *= 1.4; }), U('Deadeye', '25% crits x2.5', s => { s.crit = { c: .25, m: 2.5 }; })] },
+  burst: { atk: 'proj', dmg: 15, rate: .7, range: 2.7, role: 'Splash', fx: { splash: .9 },
+    a: [U('Heavy Load', '+40% damage', s => { s.dmg *= 1.4; }), U('Wide Blast', '+0.5 splash radius', s => { s.splash += .5; }), U('Cataclysm', 'x2 damage, stuns', s => { s.dmg *= 2; s.stun = .35; })],
+    b: [U('Lob', '+0.6 range', s => { s.range += .6; }), U('Reload', '+45% attack speed', s => { s.rate *= 1.45; }), U('Cluster', 'Throws at 3 targets', s => { s.multi = Math.max(s.multi, 3); })] },
+  arc: { atk: 'chain', dmg: 10, rate: 1.0, range: 2.8, role: 'Chain', fx: { chain: 3 },
+    a: [U('Surge', '+35% damage', s => { s.dmg *= 1.35; }), U('Fork', 'Jumps to 5 enemies', s => { s.chain = 5; }), U('Overload', 'Jumps to 8, +60% damage', s => { s.chain = 8; s.dmg *= 1.6; })],
+    b: [U('Reach', '+0.6 range', s => { s.range += .6; }), U('Pulse Rate', '+40% attack speed', s => { s.rate *= 1.4; }), U('Lockdown', '20% chance to stun', s => { s.root = { c: .2, d: .7 }; })] },
+  lance: { atk: 'proj', dmg: 13, rate: .9, range: 3.2, role: 'Pierce', fx: { pierce: 3 },
+    a: [U('Long Tip', 'Pierce 5, +20% damage', s => { s.pierce = 5; s.dmg *= 1.2; }), U('Twin Lance', 'Shoots 2 targets', s => { s.multi = Math.max(s.multi, 2); }), U('Skewer', 'Pierce 9, x2 damage', s => { s.pierce = 9; s.dmg *= 2; })],
+    b: [U('Steady', '+0.7 range', s => { s.range += .7; }), U('Thrust', '+40% attack speed', s => { s.rate *= 1.4; }), U('Armor Break', '+40% damage, ignores armor', s => { s.dmg *= 1.4; s.shred = 99; })] },
+  quake: { atk: 'pulse', dmg: 15, rate: .6, range: 2.2, role: 'Area',
+    a: [U('Stomp', '+40% damage', s => { s.dmg *= 1.4; }), U('Shockwave', '+0.6 range', s => { s.range += .6; }), U('Upheaval', 'x2.2 damage, stuns', s => { s.dmg *= 2.2; s.stun = .4; })],
+    b: [U('Tempo', '+40% attack speed', s => { s.rate *= 1.4; }), U('Daze', 'Slows 25%', s => { s.slow = { f: .25, d: 1.2 }; }), U('Frenzy', 'x1.7 attack speed', s => { s.rate *= 1.7; })] },
+  brawl: { atk: 'melee', dmg: 28, rate: .8, range: 1.9, role: 'Melee', fx: { crit: { c: .12, m: 2 } },
+    a: [U('Focus', '25% crits', s => { s.crit.c = .25; }), U('Flurry', '+50% attack speed', s => { s.rate *= 1.5; }), U('Finisher', 'x2 damage, stuns', s => { s.dmg *= 2; s.stun = .5; })],
+    b: [U('Lunge', '+0.6 range', s => { s.range += .6; }), U('Power Up', '+40% damage, ignores armor', s => { s.dmg *= 1.4; s.shred = 99; }), U('Sweep', 'x1.6 damage, hits 2', s => { s.dmg *= 1.6; s.multi = Math.max(s.multi, 2); })] },
+  snipe: { atk: 'snipe', dmg: 44, rate: .45, range: 5.5, role: 'Sniper', mode: 'strong',
+    a: [U('Scope', '+40% damage', s => { s.dmg *= 1.4; }), U('Pinpoint', '30% crits x2.5', s => { s.crit = { c: .3, m: 2.5 }; }), U('One Shot', 'x2.5 damage', s => { s.dmg *= 2.5; })],
+    b: [U('Bolt Action', '+40% attack speed', s => { s.rate *= 1.4; }), U('Watcher', 'Can see Ghosts', s => { s.detect = true; }), U('Volley', 'Shoots 3 targets', s => { s.multi = 3; })] },
+  aura: { atk: 'proj', dmg: 7, rate: 1.1, range: 2.7, role: 'Support', fx: { auraRate: .15, auraDmg: .1 },
+    a: [U('Anthem', 'Nearby +25% damage', s => { s.auraDmg = .25; }), U('Insight', 'Nearby creatures see Ghosts', s => { s.auraDetect = true; }), U('Encore', 'Nearby +40% damage', s => { s.auraDmg = .4; })],
+    b: [U('Tempo', 'Nearby +25% speed', s => { s.auraRate = .25; }), U('Wide Stage', '+0.8 range', s => { s.range += .8; }), U('Crescendo', 'Nearby +45% speed', s => { s.auraRate = .45; })] },
+};
+// [key, names, type, kit, band, extra fx, art, blurb]
+const ROSTER2 = [
+  ['lullabun', ['Lullabun', 'Hymnhare', 'Choirlop'], 'normal', 'aura', 3, {}, { body: 'quad', c: '#d8c8b0', a: '#f0a0c0', f: ['ears'] }, 'Singing rabbit. Lifts the damage and speed of creatures around it.'],
+  ['gazelune', ['Gazelune', 'Moonbuck', 'Lunantler'], 'normal', 'snipe', 4, { curse: { f: .2, d: 2 } }, { body: 'quad', c: '#e8e0d0', a: '#c0b8ff', f: ['horns', 'halo'] }, 'Moonlit antelope. Its marked targets take +20% from everyone.'],
+  ['cindermole', ['Cindermole', 'Ashburrow', 'Calderon'], 'fire', 'quake', 3, { burn: { dps: 5, d: 2 } }, { body: 'blob', c: '#7a4a3a', a: '#ff8030', f: ['flame', 'claws'] }, 'Mole of hot ash. Eruptions burn everything around it.'],
+  ['solaroo', ['Solaroo', 'Blazeroo', 'Helioroo'], 'fire', 'lance', 4, { burn: { dps: 6, d: 2 } }, { body: 'biped', c: '#f09040', a: '#ffe060', f: ['flame', 'tail'] }, 'Sun kangaroo. Piercing solar spears that burn.'],
+  ['drizzlet', ['Drizzlet', 'Monsoowl', 'Typhoonix'], 'water', 'burst', 3, {}, { body: 'bird', c: '#5888e0', a: '#c8e0ff', f: ['crest'] }, 'Rain owl. Drops bursting water bombs.'],
+  ['narwhelp', ['Narwhelp', 'Tuskwhal', 'Narwharok'], 'water', 'lance', 4, {}, { body: 'fish', c: '#4a70c8', a: '#e8f0ff', f: ['tusk', 'fin'] }, 'Narwhal calf. Its tusk shot pierces a whole line.'],
+  ['mossling', ['Mossling', 'Mossquatch', 'Grovewarden'], 'grass', 'brawl', 3, { root: { c: .12, d: .8 } }, { body: 'biped', c: '#5a8a3a', a: '#a8e070', f: ['leaf', 'claws'] }, 'Mossy brute. Heavy blows that root enemies.'],
+  ['pollenix', ['Pollenix', 'Bloomfang', 'Floraptor'], 'grass', 'burst', 4, { slow: { f: .2, d: 1 } }, { body: 'biped', c: '#78b848', a: '#ff80b0', f: ['leaf', 'tail'] }, 'Flower raptor. Pollen bombs that slow.'],
+  ['sparkhog', ['Sparkhog', 'Voltusk', 'Fulminarch'], 'electric', 'burst', 3, {}, { body: 'quad', c: '#e8c030', a: '#fff6a0', f: ['spikes', 'tusk'] }, 'Static hedgehog. Shoots crackling ball lightning.'],
+  ['coilkit', ['Coilkit', 'Dynamew', 'Gigawatt'], 'electric', 'arc', 4, {}, { body: 'quad', c: '#f0d040', a: '#5070ff', f: ['ears', 'tail'] }, 'Coil-tailed cat. Lightning leaps through whole crowds.'],
+  ['glacub', ['Glacub', 'Floebear', 'Permafang'], 'ice', 'brawl', 3, { slow: { f: .25, d: 1 } }, { body: 'quad', c: '#d8f0ff', a: '#80c8f0', f: ['ears', 'crystal'] }, 'Ice bear cub. Freezing paws slow what they hit.'],
+  ['shardwing', ['Shardwing', 'Icicrane', 'Glaciheron'], 'ice', 'snipe', 4, { slow: { f: .3, d: 1 } }, { body: 'bird', c: '#b8e8f8', a: '#6898e0', f: ['crest', 'crystal'] }, 'Crystal heron. Ice spears from across the map.'],
+  ['dojowl', ['Dojowl', 'Karatowl', 'Senseiowl'], 'fighting', 'bolt', 3, {}, { body: 'bird', c: '#c86040', a: '#f8f0e0', f: ['crest'] }, 'Martial owl. Rapid palm strikes at several foes.'],
+  ['grapplion', ['Grapplion', 'Suplexion', 'Titanmane'], 'fighting', 'brawl', 4, {}, { body: 'biped', c: '#c07038', a: '#f0c060', f: ['mane', 'claws'] }, 'Wrestling lion. The hardest hitter up close.'],
+  ['sludgeling', ['Sludgeling', 'Bogmonger', 'Miasmaw'], 'poison', 'quake', 3, { poison: { dps: 5, max: 4, d: 3 } }, { body: 'blob', c: '#9058b0', a: '#c8f060', f: ['drip'] }, 'Bog slime. Toxic bursts poison everything near it.'],
+  ['viperlash', ['Viperlash', 'Venomamba', 'Basilisque'], 'poison', 'lance', 4, { poison: { dps: 6, max: 4, d: 3 } }, { body: 'serpent', c: '#8a48a8', a: '#e0f070', f: ['hood'] }, 'Hooded viper. Venom darts pierce and poison.'],
+  ['dunemite', ['Dunemite', 'Sandsphinx', 'Dunelord'], 'ground', 'burst', 3, {}, { body: 'quad', c: '#d8b870', a: '#a07838', f: ['ears', 'tail'] }, 'Sand cat. Hurls bursting sandstones.'],
+  ['fissurat', ['Fissurat', 'Riftmole', 'Tectonix'], 'ground', 'quake', 4, {}, { body: 'blob', c: '#a08048', a: '#e0c080', f: ['claws', 'spikes'] }, 'Digger that splits the earth under whole waves.'],
+  ['zephawk', ['Zephawk', 'Galecrest', 'Cyclonix'], 'flying', 'bolt', 3, { antiair: 1.5 }, { body: 'bird', c: '#a0b8e8', a: '#ffffff', f: ['crest'] }, 'Wind hawk. Fast feathers at several targets, x1.5 vs flyers.'],
+  ['puffloat', ['Puffloat', 'Skywhale', 'Stratowhal'], 'flying', 'burst', 4, {}, { body: 'fish', c: '#b0c8f0', a: '#f0f8ff', f: ['fin', 'wings'] }, 'Cloud whale. Drops storm bursts from above.'],
+  ['oraclette', ['Oraclette', 'Augurine', 'Prophetra'], 'psychic', 'arc', 3, { detect: true }, { body: 'blob', c: '#f070b0', a: '#ffd0f0', f: ['halo', 'ears'] }, 'Seer sprite. Mind sparks jump between enemies. Sees Ghosts.'],
+  ['dreamoth', ['Dreamoth', 'Somnimoth', 'Reverimoth'], 'psychic', 'quake', 4, { confuse: { c: .1, d: 1.5 } }, { body: 'bug', c: '#d080e0', a: '#ffe0ff', f: ['wings'] }, 'Dream moth. Psychic waves that can send enemies back.'],
+  ['mantiddle', ['Mantiddle', 'Scythid', 'Reaperid'], 'bug', 'brawl', 3, {}, { body: 'bug', c: '#98c040', a: '#e0f0a0', f: ['blades'] }, 'Scythe mantis. Lightning-fast slashes up close.'],
+  ['silkspin', ['Silkspin', 'Loomweaver', 'Arachnarch'], 'bug', 'burst', 4, { slow: { f: .25, d: 1.2 } }, { body: 'bug', c: '#a8a050', a: '#f8f8f0', f: ['legs'] }, 'Weaver spider. Web bombs that slow a crowd.'],
+  ['geodling', ['Geodling', 'Druseback', 'Amethyrex'], 'rock', 'lance', 3, { shred: 2 }, { body: 'quad', c: '#9a8a70', a: '#b080e0', f: ['crystal'] }, 'Geode beast. Crystal shards pierce and crack armor.'],
+  ['basaltaur', ['Basaltaur', 'Obelisaur', 'Monolisaur'], 'rock', 'quake', 4, {}, { body: 'biped', c: '#686058', a: '#ff9050', f: ['spikes', 'tail'] }, 'Basalt dinosaur. Each stomp shakes everything nearby.'],
+  ['mournling', ['Mournling', 'Dirgeling', 'Requiemaw'], 'ghost', 'arc', 3, { detect: true }, { body: 'ghost', c: '#7060a8', a: '#c0f0ff', f: ['halo'] }, 'Lantern ghost. Soul sparks jump between enemies. Sees Ghosts.'],
+  ['shroudle', ['Shroudle', 'Veilwraith', 'Banshroud'], 'ghost', 'burst', 4, { detect: true, curse: { f: .15, d: 2 } }, { body: 'ghost', c: '#5a4a88', a: '#e080ff', f: ['hood'] }, 'Veiled wraith. Hexed blasts; sees Ghosts.'],
+  ['drakeling', ['Drakeling', 'Wyvernox', 'Dracoreign'], 'dragon', 'lance', 3, {}, { body: 'biped', c: '#7058d0', a: '#f0c040', f: ['wings', 'horns', 'tail'] }, 'Young wyvern. Dragon spears pierce a line.'],
+  ['hydrask', ['Hydrask', 'Tridrake', 'Hydragon'], 'dragon', 'burst', 4, {}, { body: 'serpent', c: '#5a48b8', a: '#80e0c0', f: ['horns', 'heads'] }, 'Many-headed drake. Dragonfire bursts.'],
+];
+for (const [k, names, type, kitName, band, fx, art, blurb] of ROSTER2) {
+  const K = KIT[kitName], m = band === 4 ? 1.7 : 1.3;
+  SPECIES[k] = {
+    names, type, cost: Math.round((kitName === 'snipe' ? 190 : 160) * (band === 4 ? 1.25 : 1) / 10) * 10, unlock: 99, role: K.role, mode: K.mode,
+    dmg: Math.round(K.dmg * m), rate: K.rate, range: K.range, atk: K.atk, fx: { ...(K.fx || {}), ...fx }, blurb, art, band, a: K.a, b: K.b,
+  };
+}
 // role labels for the first fifteen (the rest set role above)
 Object.assign(SPECIES.plumpkit, { role: 'Support' }); Object.assign(SPECIES.wickit, { role: 'Burn' });
 Object.assign(SPECIES.tidepup, { role: 'Splash' }); Object.assign(SPECIES.thornut, { role: 'Pierce' });
@@ -474,18 +542,18 @@ export const rangeClass = r => r < 2.2 ? 'short' : r < 3.1 ? 'medium' : r < 4.6 
 // Tier sets a creature's level cap and diamond price. req = stages you must have cleared to buy it.
 // Low tiers cap early, so starters fall behind later stages and you train newer creatures.
 export const TIER = {
-  1: { cap: 15, price: 25, name: 'Common' }, 2: { cap: 20, price: 50, name: 'Uncommon' }, 3: { cap: 26, price: 110, name: 'Skilled' },
-  4: { cap: 32, price: 200, name: 'Elite' }, 5: { cap: 40, price: 350, name: 'Champion' },
-  R: { cap: 40, price: 320, name: 'Rare' }, M: { cap: 45, price: 600, name: 'Mythic' },
+  1: { cap: 15, price: 25, name: "Band I" }, 2: { cap: 25, price: 80, name: "Band II" }, 3: { cap: 35, price: 220, name: "Band III" },
+  4: { cap: 45, price: 450, name: "Band IV" }, R: { cap: 30, price: 300, name: "Rare" }, M: { cap: 48, price: 600, name: "Mythic" },
 };
+// Four bands of about 15 stages: each band has a counter for every type, and caps run out about 15 stages after the band opens.
 const TIER_OF = {
   plumpkit: [1, 0], wickit: [1, 0], tidepup: [1, 0], thornut: [1, 0], ampule: [1, 0], pebblin: [1, 1],
-  beetlet: [2, 2], zippip: [2, 2], moundle: [2, 2], kitefin: [2, 3], knuckub: [2, 3], haunthat: [2, 3], frostbun: [2, 4], toxitad: [2, 5], mindle: [2, 6],
-  wispurr: [3, 8], spritzel: [3, 9], snapvine: [3, 10], flurrby: [3, 11], hootle: [3, 12],
-  kilnback: [4, 15], slingcrab: [4, 16], hivlet: [4, 17], rampram: [4, 18], sporeball: [4, 20], spikadillo: [4, 21], wyrmlet: [4, 23],
-  chronotl: [5, 28], roarling: [5, 30],
-  luckit: ['M', 35], starmote: ['M', 45], eclipsa: ['M', 52],
+  beetlet: [1, 2], zippip: [1, 2], moundle: [1, 2], kitefin: [1, 3], knuckub: [1, 3], haunthat: [1, 3], frostbun: [1, 4], toxitad: [1, 5], mindle: [1, 6], wyrmlet: [1, 8],
+  spritzel: [2, 8], snapvine: [2, 8], wispurr: [2, 9], flurrby: [2, 9], hootle: [2, 10], kilnback: [2, 10], slingcrab: [2, 9], hivlet: [2, 11],
+  rampram: [2, 10], sporeball: [2, 12], spikadillo: [2, 10], chronotl: [2, 13], roarling: [2, 13],
+  luckit: ["M", 35], starmote: ["M", 45], eclipsa: ["M", 52],
 };
+{ let i = 0; for (const [k, S] of Object.entries(SPECIES)) if (S.band) TIER_OF[k] = [S.band, S.band === 3 ? 27 + (i++ % 15) * .5 | 0 : 41 + (i++ % 15) * .5 | 0]; }
 export const STARTERS = ['wickit', 'tidepup', 'thornut'];
 export const START_DIAMONDS = 40;
 export const newProfile = () => ({ d: START_DIAMONDS, own: Object.fromEntries(STARTERS.map(s => [s, { lvl: 1, xp: 0 }])), load: STARTERS.slice(), best: 0 });
@@ -501,7 +569,7 @@ export const LENS_COST = 120;
 // XP to go from lv to lv+1. It grows at the pace of enemy HP: a few levels per stage early, under one per stage late.
 export const XP_K = 316, XP_GROW = 1.109;
 export const xpNeed = lv => Math.round(XP_K * Math.pow(XP_GROW, lv));
-export const catchUp = gap => Math.min(3, 1 + .15 * Math.max(0, gap));
+export const catchUp = gap => Math.min(4, 1 + .25 * Math.max(0, gap));
 export const EVO = [6, 14];
 export const stageOf = lv => lv >= EVO[1] ? 3 : lv >= EVO[0] ? 2 : 1;
 export const LVL_DMG = 1.09; // damage multiplier per level
@@ -781,7 +849,7 @@ function makeWaves(li, layout) {
   waves.push([g(layout.waves.at(-1)[0].k, 1, 1), g(extra, cnt(extra, .8), gp(extra), 2)]);
   return waves;
 }
-export const STAGE_HP = { base: 16, growth: 1.06, mid: 1.13, from: 10, late: 1.045, to: 30 };
+export const STAGE_HP = { base: 16, growth: 1.06, mid: 1.085, from: 10, late: 1.095, to: 35 };
 const stageHp = li => STAGE_HP.base * Math.pow(STAGE_HP.growth, Math.min(li, STAGE_HP.from)) * Math.pow(STAGE_HP.mid, Math.max(0, Math.min(li, STAGE_HP.to) - STAGE_HP.from)) * Math.pow(STAGE_HP.late, Math.max(0, li - STAGE_HP.to));
 export const LEVELS = Array.from({ length: N_STAGES }, (_, li) => {
   const k = li % 8, cyc = Math.floor(li / 8), src = LAYOUTS[k];
@@ -794,7 +862,7 @@ export const LEVELS = Array.from({ length: N_STAGES }, (_, li) => {
 });
 // rare creatures: buyable once you have beaten their boss (cleared the first stage it guards)
 export const BOSS_DROP = Object.fromEntries(SPECIES_ORDER.filter(s => SPECIES[s].rare && SPECIES[s].rare !== 'flawless').map(s => [SPECIES[s].rare, s]));
-for (const [boss, sp] of Object.entries(BOSS_DROP)) SPECIES[sp].req = LEVELS.findIndex(L => L.waves.some(w => w.some(x => x.k === boss))) + 1;
+for (const [boss, sp] of Object.entries(BOSS_DROP)) { const S = SPECIES[sp]; S.req = LEVELS.findIndex(L => L.waves.some(w => w.some(x => x.k === boss))) + 1; S.cap = S.req < 15 ? 25 : S.req < 30 ? 35 : 45; } // a rare lasts about one band past the stage it drops on
 for (const L of LEVELS) L.unlocks = SPECIES_ORDER.filter(s => SPECIES[s].req === LEVELS.indexOf(L) + 1);
 // diamonds for clearing a stage: the first clear pays most
 export const diamondsFor = (li, first) => first ? 25 + 5 * li : 5 + li;

@@ -21,12 +21,12 @@ Run it yourself: open `balance.html`, choose a strategy, number of players and s
 | What | Value |
 |---|---|
 | Damage by matchup | ×2 and ×4 full; neutral 15%, resisted 7.5%; plain Normal enemies take full neutral; Normal-type creatures 40% |
-| Enemy HP per stage | base 16; ×1.06 per stage to 10, ×1.13 per stage to 30, then ×1.045; scaled by route length |
+| Enemy HP per stage | base 16; ×1.06 per stage to 10, ×1.085 to 35, then ×1.095; scaled by route length |
 | HP per player | 1 full share per trainer (each brings a full loadout); a 4th trainer counts 0.85 |
 | Boss | 0.4 of the hand-tuned boss multipliers; a leaked boss costs 20 lives |
 | Level damage | ×1.09 per level, compounding; ×1.25 at each evolution (Lv 6, Lv 14) |
-| XP per level | 316 × 1.109^level, from damage dealt, shared equally; catch-up +15% per level below the strongest, max 3× |
-| Level caps | Common 15, Uncommon 20, Skilled 26, Elite 32, Champion and Rare 40, Mythic 45 |
+| XP per level | 316 × 1.109^level, from damage dealt, shared equally; catch-up +25% per level below the strongest, max 4× |
+| Bands (shop opens / cap / price) | I: stage 1 / 15 / ♦25 · II: ~9 / 25 / ♦80 · III: ~27 / 35 / ♦220 (×1.3 base damage) · IV: ~41 / 45 / ♦450 (×1.7) · Rare: cap one band past its drop, ♦300 · Mythic 48, ♦600 |
 | Prices (♦) | 25 / 50 / 110 / 200 / 350, Rare 320, Mythic 600 |
 | Diamonds | first clear 25 + 5 × stage index, replay 5 + stage index |
 | Coins | start 100 + 100 × slots; 3 per KO; wave bonus 35 + 8 × wave + 6 × slots |
@@ -62,3 +62,20 @@ Run it yourself: open `balance.html`, choose a strategy, number of players and s
 - "Balancing with help from automated testing": https://www.patreon.com/GreyAlien/posts/balancing-with-31835887
 - Wave HP scaling models: https://west-games.com/tower-defense-wave-hp-scaling-calculator/
 - Automated playtesting for balance (arXiv 2304.08699): https://arxiv.org/pdf/2304.08699
+
+## Four bands (added later)
+
+Each type got two more creatures (30 in total), so all four bands have a counter for every type. Band I has 16 creatures, Band II 13, Band III 15 and Band IV 15, plus 7 rares and 3 mythics. The new bands are built from shared attack kits (multi-shot, splash, chain, pierce, area, melee, sniper, support) and their own type effects.
+
+**Results with a 2-player bot team (seed 1): all 60 stages cleared.** Which bands were in the loadout:
+
+| Stages | Main band in the team |
+|---|---|
+| 1–20 | Band I |
+| 18–30 | Band II, plus capped Band I creatures for coverage |
+| 30–50 | Band III |
+| 50–60 | Band IV |
+
+- **Retries:** the hard stages are the band changes, at stages 23, 32, 51 and 59.
+- **3 players:** also clear all 60 stages.
+- **Solo bot:** still stalls at stage 23. Its one loadout has to cover every type, so solo play is meant to be harder.

@@ -1,9 +1,9 @@
 // Critterfort: co-op creature tower defense. UI, rendering, and host/client glue.
-import * as D from './data.js?v=202612151620';
-import { Game, mulberry32, atkType } from './sim.js?v=202612151620';
-import { Net, workerTimer } from './net.js?v=202612151620';
-import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151620';
-import { sfx, setMute, isMuted } from './sound.js?v=202612151620';
+import * as D from './data.js?v=202612151632';
+import { Game, mulberry32, atkType } from './sim.js?v=202612151632';
+import { Net, workerTimer } from './net.js?v=202612151632';
+import { towerSprite, enemySprite, spriteURL, shade, PX } from './sprites.js?v=202612151632';
+import { sfx, setMute, isMuted } from './sound.js?v=202612151632';
 
 const $ = s => document.querySelector(s);
 const TS = 40, STEP = 1 / 60;
@@ -608,7 +608,7 @@ function title(err) {
     <h3>How to play</h3><ul class="muted" style="margin:0;padding-left:18px">
       <li>Buy creatures with diamonds in camp. They are yours for good, one of each, and keep their levels.</li>
       <li>Pick a loadout for each stage, then place your creatures with coins. Only super effective (×2) hits do full damage.</li>
-      <li>All creatures on the field share XP equally. Each kind has a level cap, so starters eventually make way for stronger creatures.</li>
+      <li>All creatures on the field share XP equally. Creatures come in four bands, each with a counter for every type and a higher level cap. About every 15 stages the next band opens in the shop, and your old team hits its cap, so buy and train the new band.</li>
       <li>60 stages. Progress is saved on the host under your name, and the host keeps the same room code.</li></ul>`, 'title');
   const nm = () => { myName = ($('#inName').value || 'Trainer').trim().slice(0, 14); localStorage.setItem('cf_name', myName); };
   $('#bSolo').onclick = () => { nm(); Net.offline(); setupHost(); };

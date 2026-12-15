@@ -1,7 +1,7 @@
 // Procedural pixel-art sprites for the (original) creatures.
 // Each creature is drawn with simple shapes on a tiny canvas, then snapped to hard pixels,
 // given top light / bottom shade and a dark outline, so it reads as hand-made pixel art.
-import { TYPE_INFO, ENEMY, BOSSES } from './data.js?v=202612151620';
+import { TYPE_INFO, ENEMY, BOSSES, SPECIES } from './data.js?v=202612151632';
 
 export const PX = 2; // screen pixels per art pixel
 
@@ -536,11 +536,51 @@ const EART = {
   },
 };
 
+// ---------- generated designs for the later-band creatures: a body plan + features, growing with each evolution ----------
+function genArt(g, s, A) {
+  const C = A.c, X = A.a, L = shade(C, 1.35), D = shade(C, .68), f = new Set(A.f), big = s >= 3 ? 1 : 0;
+  const back = () => {
+    if (f.has('wings')) { g.p([[6, 11], [1 - big, 5 - big], [3, 12]], X); g.p([[14, 11], [19 + big, 5 - big], [17, 12]], X); }
+    if (f.has('tail')) g.p([[14, 15], [19, 11 - s], [18.5, 14], [15, 17]], D);
+    if (f.has('flame')) { g.p([[7, 7], [10, 1 - s], [13, 7]], '#ff7a30'); g.p([[8.5, 7], [10, 3 - s * .6], [11.5, 7]], '#ffe070'); }
+    if (f.has('mane')) g.e(10, 8, 6 + big, 5.5 + big, X);
+    if (f.has('legs')) for (const y of [11, 13.5, 16]) { g.l(6, y, 1.5, y - 2, D, 1); g.l(14, y, 18.5, y - 2, D, 1); }
+    if (f.has('heads') && s >= 2) { g.e(4, 8, 2.2, 2, C); g.eye(3.5, 7.6); if (s >= 3) { g.e(16, 8, 2.2, 2, C); g.eye(16.5, 7.6, { flip: true }); } }
+  };
+  const head = (hx, hy, r) => {
+    if (f.has('ears')) { g.p([[hx - r, hy - 1], [hx - r + .5, hy - r - 3 - big], [hx - 1, hy - r + .5]], C); g.p([[hx + r, hy - 1], [hx + r - .5, hy - r - 3 - big], [hx + 1, hy - r + .5]], C); }
+    if (f.has('horns')) { g.p([[hx - 2, hy - r + 1], [hx - 3.5 - big, hy - r - 3 - s], [hx - 1, hy - r + .5]], X); g.p([[hx + 2, hy - r + 1], [hx + 3.5 + big, hy - r - 3 - s], [hx + 1, hy - r + .5]], X); }
+    if (f.has('crest')) g.p([[hx - 1, hy - r + .5], [hx + 1.5, hy - r - 2.5 - s], [hx + 1.5, hy - r + 1]], X);
+    if (f.has('hood')) g.e(hx, hy - .5, r + 1.8, r + 1, D);
+    g.e(hx, hy, r, r * .92, C);
+    if (f.has('halo')) g.e(hx, hy - r - 1.6, 2.6 + big, .7, '#ffe680');
+    if (f.has('crystal')) { g.p([[hx - .8, hy - r + .5], [hx, hy - r - 2.5 - s], [hx + .8, hy - r + .5]], X); if (s >= 2) g.p([[hx + 2, hy - r + 1], [hx + 3, hy - r - 1.5 - s], [hx + 3, hy - r + 1.5]], X); }
+    if (f.has('tusk')) g.p([[hx, hy + .5], [hx + r + 3 + s, hy - 1], [hx + 1, hy + 1.5]], '#f4f0e0');
+    g.eye(hx - r * .4, hy - .2); g.eye(hx + r * .4, hy - .2, { flip: true });
+    if (s >= 2) g.e(hx, hy + r * .5, r * .45, r * .25, L);
+  };
+  back();
+  const b = A.body;
+  if (b === 'quad') { for (const x of [5, 8, 12, 15]) g.r(x - .8, 14, 1.6, 4, D); g.e(10, 13, 6.5, 3.6, C); g.e(10, 14.2, 4, 1.8, L); head(13.5, 8.5, 3.6); }
+  else if (b === 'biped') { g.r(6.5, 14, 2.2, 4, D); g.r(11.3, 14, 2.2, 4, D); g.e(10, 12, 4.6, 4.8, C); g.e(10, 13, 2.8, 3, L); g.e(5, 11.5, 1.2, 2.4, C, .5); g.e(15, 11.5, 1.2, 2.4, C, -.5); head(10, 6.5, 3.8); }
+  else if (b === 'bird') { g.e(4, 13, 2.4, 4.4, D, .5); g.e(16, 13, 2.4, 4.4, D, -.5); g.r(8, 16.5, 1, 2, '#e8a030'); g.r(11, 16.5, 1, 2, '#e8a030'); g.e(10, 12.5, 5, 5, C); g.e(10, 13.8, 3.2, 3.2, L); head(10, 7, 3.6); g.p([[9.2, 8], [10, 9.6], [10.8, 8]], '#f0b030'); }
+  else if (b === 'blob') { g.e(10, 13.5, 7, 5, C); g.e(10, 15.5, 4.5, 2.5, L); head(10, 10.5, 4); }
+  else if (b === 'fish') { g.p([[2, 9], [5, 13], [2, 17]], D); g.e(11, 13, 7.5, 4.5, C); g.e(11, 15, 5.5, 2.2, L); if (f.has('fin')) g.p([[9, 9], [11, 5 - s], [13, 9]], D); g.eye(15, 12); g.e(17, 14, .8, .4, D); if (f.has('tusk')) g.p([[17, 12.5], [20 + s, 10.5], [17.5, 13.5]], '#f4f0e0'); }
+  else if (b === 'serpent') { g.e(6, 16, 4.5, 2, D); g.e(12, 15, 4.5, 2.4, C); g.e(14, 11, 2.6, 4, C); head(13, 6.5, 3.2); }
+  else if (b === 'bug') { g.e(10, 14, 4.5, 4, C); g.e(10, 15, 2.6, 2.4, L); if (f.has('blades')) { g.p([[5, 10], [1.5, 4 - s], [4, 11]], X); g.p([[15, 10], [18.5, 4 - s], [16, 11]], X); } head(10, 8, 3.2); g.l(9, 5, 7.5, 1.8 - big, D, .8); g.l(11, 5, 12.5, 1.8 - big, D, .8); }
+  else if (b === 'ghost') { g.p([[4, 12], [4.5, 18.5], [7, 16.5], [10, 18.8], [13, 16.5], [15.5, 18.5], [16, 12]], C); head(10, 10, 5.4); if (f.has('drip') || s >= 2) g.e(10, 15, 2, 1.2, X); }
+  if (f.has('spikes')) for (let i = 0; i < 3 + s; i++) g.p([[5 + i * 2.2, 11], [6 + i * 2.2, 8 - (i % 2)], [7 + i * 2.2, 11]], X);
+  if (f.has('claws')) { g.p([[3, 15], [2, 17.5], [4.5, 16.5]], '#f4f0e0'); g.p([[17, 15], [18, 17.5], [15.5, 16.5]], '#f4f0e0'); }
+  if (f.has('leaf')) { g.e(6, 9, 2.6, 1.2, X, -.6); if (s >= 2) g.e(14.5, 9.5, 2.6, 1.2, X, .6); }
+  if (f.has('drip')) { g.e(5, 17.5, 1, 1.4, X); g.e(15, 17.8, .9, 1.2, X); }
+  if (s >= 3) g.p([[7.5, 3.2], [8.5, 1], [10, 2.6], [11.5, 1], [12.5, 3.2]], A.a);
+}
+
 const cache = new Map();
 export function towerSprite(sp, stage) {
   const key = sp + stage; if (cache.has(key)) return cache.get(key);
   const k = [.82, .95, 1.08][stage - 1];
-  const c = make(24, k, g => ART[sp](g, stage)); cache.set(key, c); return c;
+  const c = make(24, k, g => ART[sp] ? ART[sp](g, stage) : genArt(g, stage, SPECIES[sp].art)); cache.set(key, c); return c;
 }
 export function enemySprite(kind, typeKey) {
   const key = 'e' + kind + typeKey; if (cache.has(key)) return cache.get(key);

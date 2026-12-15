@@ -3,7 +3,7 @@
 //   se      - brings and places creatures that hit the stage's enemies super effectively
 //   neutral - ignores types: brings its strongest creatures, places whatever
 //   random  - random creatures
-import * as D from './data.js?v=202612151620';
+import * as D from './data.js?v=202612151632';
 
 const samplesCache = new Map();
 function pathSamples(map) {
@@ -42,7 +42,7 @@ function score(sp, up) { let s = 0, W = 0; for (const u of up.list) { s += spMul
 const placeable = (g, pid, s) => { const p = g.players[pid]; return p.load.includes(s) && !g.onField(pid, s); };
 
 // ---- camp: spend diamonds and pick the loadout for the stage ----
-const tierRank = t => t === 'R' ? 4.5 : t === 'M' ? 6 : t;
+const tierRank = t => t === 'R' ? 2.5 : t === 'M' ? 4.5 : t;
 export function botCamp(g, pid, strat, rng) {
   const p = g.players[pid], L = D.LEVELS[g.level], need = typesOf(L, 0, L.waves.length);
   // buy: first a counter for any enemy type here that nothing owned hits x2 (cheapest first)
